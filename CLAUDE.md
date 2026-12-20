@@ -84,7 +84,11 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   node-id (`pw_filter_get_node_id`), niet aan de naam: een voorbeeld naast de
   app heeft nodes die net zo heten.
 - `src/indeling.ts` — van graph naar modules: links wat levert, rechts wat
-  ontvangt, een node met beide wordt twee modules. Monitors en Midi Through
+  ontvangt, een node met beide wordt twee modules. Uitzondering: een
+  JACK-client met in- én uitgangen (plugin in Carla, Surge) is één module in
+  een middenkolom (`kant: "midden"`, `ingangen` links, `poorten` rechts);
+  de uitgangen van zijn doorgeefluik staan vooraan en vervangen de ruwe
+  uitgangen die erin gaan, de lus-stream zelf is geen module. Monitors en Midi Through
   verborgen. De Midi-Bridge is één node met alle ALSA-MIDI erin; die wordt per
   `port.group` (ALSA-client) gesplitst, clients ≥ 128 zijn apps.
 - `src/Patchbay.tsx` — vaste maten, dus poortposities zijn rekenwerk en geen

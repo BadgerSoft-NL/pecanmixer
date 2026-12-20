@@ -51,8 +51,9 @@ export type Plekken = Record<string, { x: number; y: number }>;
 // De laatst aangeraakte module ligt bovenop.
 let bovenste = 1;
 
-const hoogte = (m: Module) =>
-  RAND + KOP + BINNEN + MAAT[m.soort].rij * m.poorten.length + BINNEN + RAND;
+/** Rijen in een module: in het midden staan in- en uitgangen naast elkaar. */
+const rijen = (m: Module) => Math.max(m.poorten.length, m.ingangen?.length ?? 0);
+const hoogte = (m: Module) => RAND + KOP + BINNEN + MAAT[m.soort].rij * rijen(m) + BINNEN + RAND;
 const poortY = (m: Module, i: number) => RAND + KOP + BINNEN + MAAT[m.soort].rij * i + MAAT[m.soort].stip;
 const breedte = (m: Module) => MAAT[m.soort].breedte;
 
@@ -197,11 +198,14 @@ export function Patchbay({
   const begin = useMemo(() => {
     const kolom = Math.max(280, ...indeling.groepen.flatMap((g) => g.modules.map(breedte)));
     // Op de breedte bij 100%: zoomen verschuift niets.
-    const rechtsX = Math.max(MARGE + kolom + MIN_MIDDEN, vlakBreedte - MARGE - kolom);
-    const y = { links: BOVEN, rechts: BOVEN };
+    // Plugins (in- en uitgangen) krijgen een eigen kolom in het midden.
+    const midden = indeling.groepen.some((g) => g.kant === "midden");
+    const ruimte = midden ? kolom + 2 * 160 : MIN_MIDDEN;
+    const rechtsX = Math.max(MARGE + kolom + ruimte, vlakBreedte - MARGE - kolom);
+    const y = { links: BOVEN, rechts: BOVEN, midden: BOVEN };
     const begin: Plekken = {};
     for (const g of indeling.groepen) {
-      const x = g.kant === "links" ? MARGE : rechtsX;
+      const x = g.kant === "links" ? MARGE : g.kant === "rechts" ? rechtsX : (MARGE + rechtsX) / 2;
       for (const m of g.modules) {
         begin[m.sleutel] = { x, y: y[g.kant] };
         y[g.kant] += hoogte(m) + TUSSEN;
@@ -219,8 +223,9 @@ export function Patchbay({
   for (const m of modules) {
     const p = plek(m);
     m.poorten.forEach((r, i) =>
-      stippen.set(r.id, { x: m.kant === "links" ? p.x + breedte(m) : p.x, y: p.y + poortY(m, i) }),
+      stippen.set(r.id, { x: m.kant === "rechts" ? p.x : p.x + breedte(m), y: p.y + poortY(m, i) }),
     );
+    m.ingangen?.forEach((r, i) => stippen.set(r.id, { x: p.x, y: p.y + poortY(m, i) }));
   }
 
   // Modules mogen ook links van of boven de beginindeling staan. Het vlak
@@ -513,27 +518,58 @@ function ModuleKaart({
           </div>
         )}
       </header>
+      {m.kant === "midden" ? (
+        <ul className="poorten">
+          {Array.from({ length: rijen(m) }, (_, i) => {
+            const i_ = m.ingangen?.[i];
+            const u = m.poorten[i];
+            return (
+              <li key={i} className={`midden ${m.soort}`}>
+                <span className="in-label">{i_?.label}</span>
+                <span className="uit-label">{u?.label}</span>
+                {i_ && (
+                  <span
+                    className={`stip in${i_.verbonden ? " vol" : ""}${doel === i_.id ? " doelwit" : ""}`}
+                    data-poort={i_.id}
+                    data-ingang={true}
+                    onPointerDown={(e) => pak(e, i_.id, true)}
+                  />
+                )}
+                {u && (
+                  <span
+                    className={`stip uit${u.verbonden ? " vol" : ""}${doel === u.id ? " doelwit" : ""}`}
+                    data-poort={u.id}
+                    data-ingang={false}
+                    onPointerDown={(e) => pak(e, u.id, false)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
       <ul className="poorten">
-        {m.poorten.map((p) => (
-          <li key={p.id} className={`${m.kant} ${m.soort}`}>
-            {m.soort === "midi" ? (
-              <MidiRegel
-                poort={m.kant === "rechts" ? bronnen(p.id) : [p.id]}
-                label={p.label}
-                ingang={m.kant === "rechts"}
+          {m.poorten.map((p) => (
+            <li key={p.id} className={`${m.kant} ${m.soort}`}>
+              {m.soort === "midi" ? (
+                <MidiRegel
+                  poort={m.kant === "rechts" ? bronnen(p.id) : [p.id]}
+                  label={p.label}
+                  ingang={m.kant === "rechts"}
+                />
+              ) : (
+                p.label
+              )}
+              <span
+                className={`stip${p.verbonden ? " vol" : ""}${doel === p.id ? " doelwit" : ""}`}
+                data-poort={p.id}
+                data-ingang={m.kant === "rechts"}
+                onPointerDown={(e) => pak(e, p.id, m.kant === "rechts")}
               />
-            ) : (
-              p.label
-            )}
-            <span
-              className={`stip${p.verbonden ? " vol" : ""}${doel === p.id ? " doelwit" : ""}`}
-              data-poort={p.id}
-              data-ingang={m.kant === "rechts"}
-              onPointerDown={(e) => pak(e, p.id, m.kant === "rechts")}
-            />
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

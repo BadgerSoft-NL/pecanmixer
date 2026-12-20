@@ -2,6 +2,10 @@
 // welke kolom en in welke groep. Links staat alles wat levert, rechts alles
 // wat ontvangt. Een node met in- én uitgangen wordt twee modules, net als
 // PipeWire er voor een app die afspeelt en opneemt twee nodes van maakt.
+// Uitzondering: een JACK-client met beide (een plugin, een effect) is één
+// module in het midden, ingangen links en uitgangen rechts. Staat er een
+// doorgeefluik achter (lus.rs), dan zijn diens uitgangen de uitgangen van de
+// module; de lus-stream zelf en de ruwe uitgangen die erin gaan, vallen weg.
 //
 // Audio en MIDI strikt gescheiden: een indeling is altijd voor één soort.
 
@@ -13,7 +17,7 @@ export function appNaam(k: Knoop): string {
   return k.app ?? k.beschrijving ?? k.naam;
 }
 
-export type Kant = "links" | "rechts";
+export type Kant = "links" | "rechts" | "midden";
 
 export type Icoon =
   | "noot"
@@ -47,7 +51,10 @@ export interface Module {
   knoop: number;
   /** Per meterbalkje de kanalen (plek in de node), of leeg: geen meter. */
   meter: number[][];
+  /** De uitgangen; bij "rechts" de ingangen. */
   poorten: PoortRij[];
+  /** Alleen bij "midden": de ingangen (stippen links). */
+  ingangen?: PoortRij[];
 }
 
 export interface Groep {
@@ -78,6 +85,7 @@ const VOLGORDE: Record<Soort, string[]> = {
     "Hardware in",
     "Virtual in",
     "Other · out",
+    "Plugins",
     "Hardware out",
     "Virtual out",
     "Apps · recording",
@@ -99,14 +107,13 @@ export function deelIn(g: Graaf, soort: Soort): Indeling {
     verbonden.add(k.in_poort);
   }
 
+  const rij = (p: Poort) => {
+    zichtbaar.add(p.id);
+    return { id: p.id, label: poortLabel(p, soort), verbonden: verbonden.has(p.id) };
+  };
   const voeg: Voeg = (groep, m, poorten, meter = false) => {
     if (poorten.length === 0) return;
-    const rijen = [...poorten]
-      .sort((a, b) => (a.volgnummer ?? a.id) - (b.volgnummer ?? b.id) || a.id - b.id)
-      .map((p) => {
-        zichtbaar.add(p.id);
-        return { id: p.id, label: poortLabel(p, soort), verbonden: verbonden.has(p.id) };
-      });
+    const rijen = op(poorten).map(rij);
     const knoop = poorten[0].knoop;
     // De meter telt de kanalen in poortvolgorde, net als graaf.rs.
     modules.push({
@@ -114,6 +121,26 @@ export function deelIn(g: Graaf, soort: Soort): Indeling {
       module: { ...m, soort, poorten: rijen, knoop, meter: meter ? balkjes(rijen.length) : [] },
     });
   };
+  // Een plugin: in- en uitgangen in één module, de poorten al op volgorde.
+  const voegMidden: VoegMidden = (m, ins, uit, meter) => {
+    const midden = ins.length > 0;
+    modules.push({
+      groep: midden ? "Plugins" : "Apps · playing",
+      module: {
+        ...m,
+        soort,
+        kant: midden ? "midden" : "links",
+        poorten: uit.map(rij),
+        ingangen: midden ? ins.map(rij) : undefined,
+        ...meter,
+      },
+    });
+  };
+
+  // Doorgeefluiken (lus.rs) per bron-node: die tonen we in hun bron.
+  const lussen = new Map<string, Knoop>();
+  for (const k of g.knopen) if (k.lus_bron) lussen.set(k.lus_bron, k);
+  const metLus = new Set(g.knopen.filter((k) => lussen.has(k.naam)).map((k) => k.naam));
 
   // Poorten per node, alleen van deze soort.
   const perKnoop = new Map<number, Poort[]>();
@@ -126,6 +153,13 @@ export function deelIn(g: Graaf, soort: Soort): Indeling {
   for (const [id, poorten] of perKnoop) {
     const k = knopen.get(id);
     if (!k) continue;
+    // De lus-stream zit in de module van zijn bron.
+    if (k.lus_bron && metLus.has(k.lus_bron)) continue;
+    if (soort === "audio" && k.jack) {
+      const lus = lussen.get(k.naam);
+      const lusUit = lus ? op((perKnoop.get(lus.id) ?? []).filter((p) => !p.ingang && !p.monitor)) : [];
+      if (jackModule(k, poorten, lus ?? null, lusUit, voegMidden)) continue;
+    }
     if (soort === "audio") audioModules(g, k, poorten, voeg, verborgen);
     else midiModules(k, poorten, voeg, verborgen);
   }
@@ -157,6 +191,55 @@ export function deelIn(g: Graaf, soort: Soort): Indeling {
       .map((k) => ({ id: k.id, uit: k.uit_poort, in: k.in_poort })),
     verborgen: [...verborgen],
   };
+}
+
+/** Poorten op hun volgorde in de node. */
+const op = (ps: Poort[]) =>
+  [...ps].sort((a, b) => (a.volgnummer ?? a.id) - (b.volgnummer ?? b.id) || a.id - b.id);
+
+type VoegMidden = (
+  m: Omit<Module, "poorten" | "ingangen" | "knoop" | "meter" | "soort" | "kant">,
+  ins: Poort[],
+  uit: Poort[],
+  meter: { knoop: number; meter: number[][] },
+) => void;
+
+/**
+ * Een JACK-client (via pipewire-jack). Met een doorgeefluik: diens uitgangen
+ * vooraan, dan de ruwe uitgangen die niet in de lus gaan (lus.rs neemt de
+ * eerste twee, bij één uitgang die ene). Met ingangen én uitgangen: één
+ * module in het midden. Geeft false als de gewone indeling het moet doen.
+ */
+function jackModule(
+  k: Knoop,
+  poorten: Poort[],
+  lus: Knoop | null,
+  lusUit: Poort[],
+  voegMidden: VoegMidden,
+): boolean {
+  const ruwUit = op(poorten.filter((p) => !p.ingang && !p.monitor));
+  const ins = op(poorten.filter((p) => p.ingang));
+  const inLus = lus && lusUit.length ? Math.min(2, ruwUit.length) : 0;
+  const uit = [...lusUit, ...ruwUit.slice(inLus)];
+  const stil = (lus ?? k).stand !== "running";
+  const titel = appNaam(k);
+  const icoon = appIcoon(titel, false);
+  const meter = lus && lusUit.length
+    ? { knoop: lus.id, meter: balkjes(lusUit.length) }
+    : { knoop: k.id, meter: [] as number[][] };
+  if (ins.length && uit.length) {
+    voegMidden(
+      { sleutel: `${k.naam}<>`, titel, onder: stil ? "idle" : "playing", icoon, stil },
+      ins,
+      uit,
+      meter,
+    );
+    return true;
+  }
+  if (!lus || !lusUit.length || !uit.length) return false;
+  // Alleen uitgangen, met lus: één module links, de lus vooraan.
+  voegMidden({ sleutel: `${k.naam}>`, titel, onder: stil ? "silent" : "playing", icoon, stil }, [], uit, meter);
+  return true;
 }
 
 type Voeg = (groep: string, m: Omit<Module, "poorten" | "knoop" | "meter" | "soort">, poorten: Poort[], meter?: boolean) => void;

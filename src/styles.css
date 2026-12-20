@@ -1210,6 +1210,20 @@ button:disabled {
   left: -7px;
 }
 
+/* Een plugin: ingangen links, uitgangen rechts, op dezelfde rijen. */
+.poorten li.midden {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.poorten li.midden .stip.in {
+  left: -7px;
+}
+
+.poorten li.midden .stip.uit {
+  right: -7px;
+}
+
 /* --- Nog niet gebouwd --- */
 
 .leeg {
