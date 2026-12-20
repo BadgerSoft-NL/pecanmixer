@@ -971,6 +971,10 @@ button:disabled {
   pointer-events: none;
 }
 
+.vlak-lucht {
+  width: max-content;
+}
+
 .vlak-maat {
   position: relative;
 }

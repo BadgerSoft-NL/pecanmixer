@@ -217,14 +217,30 @@ export function Patchbay({
 
   const inhoudH = Math.max(0, ...modules.map((m) => plek(m).y + hoogte(m) + 40));
   const inhoudB = Math.max(0, ...modules.map((m) => plek(m).x + breedte(m) + MARGE));
-  // Altijd een half venster extra rechts en onder, zodat er te schuiven valt.
-  const onderkant = Math.max(400 / zoom, inhoudH) + vlakHoogte / zoom / 2;
-  const rechterkant = Math.max(vlakBreedte / zoom, inhoudB) + vlakBreedte / zoom / 2;
+  const onderkant = Math.max(vlakHoogte / zoom, inhoudH);
+  const rechterkant = Math.max(vlakBreedte / zoom, inhoudB);
+  // Rondom een half venster lucht (in schermpixels), zodat je het geheel
+  // ook naar het midden kunt schuiven. Bij het openen staat het beeld op de
+  // hoek van het vlak, zoals zonder die lucht.
+  const luchtX = Math.round(vlakBreedte / 2);
+  const luchtY = Math.round(vlakHoogte / 2);
+  const opHoek = useRef(false);
+  useLayoutEffect(() => {
+    const el = vlak.current;
+    if (!el || opHoek.current) return;
+    opHoek.current = true;
+    el.scrollLeft = Math.round(el.clientWidth / 2);
+    el.scrollTop = Math.round(el.clientHeight / 2);
+  }, [luchtX, luchtY]);
   const passend = () => {
     const el = vlak.current;
     if (!el || !inhoudB || !inhoudH) return;
-    zetZoom(Math.min(1, el.clientWidth / inhoudB, el.clientHeight / inhoudH));
-    requestAnimationFrame(() => el.scrollTo(0, 0));
+    const z = begrens(Math.min(1, el.clientWidth / inhoudB, el.clientHeight / inhoudH));
+    zetZoom(z);
+    // Het geheel in het midden.
+    requestAnimationFrame(() =>
+      el.scrollTo(luchtX + (inhoudB * z - el.clientWidth) / 2, luchtY + (inhoudH * z - el.clientHeight) / 2),
+    );
   };
 
   // Wat er bij een ingang binnenkomt: de uitgangen die erheen gaan.
@@ -312,6 +328,7 @@ export function Patchbay({
         zetPant(false);
       }}
     >
+      <div className="vlak-lucht" style={{ padding: `${luchtY}px ${luchtX}px` }}>
       <div className="vlak-maat" style={{ width: rechterkant * zoom, height: onderkant * zoom }}>
       <div
         className={`vlak${trek ? " trekt" : ""}`}
@@ -378,6 +395,7 @@ export function Patchbay({
             binnen={binnen}
           />
         ))}
+      </div>
       </div>
       </div>
     </div>
