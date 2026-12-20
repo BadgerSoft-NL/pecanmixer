@@ -28,7 +28,7 @@ export function zetBusDefs(d: BusDef[]) {
   busDefs = d;
 }
 
-export type Rij = "apps" | "hardware" | "bestemmingen";
+export type Rij = "apps" | "plugins" | "hardware" | "bestemmingen";
 
 export interface Strip {
   sleutel: string;
@@ -42,6 +42,10 @@ export interface Strip {
   kanalen: number[];
   /** De hele node, of zijn eerste paar: daar kan `target.object` heen. */
   doelbaar: boolean;
+  /** Hoort bij een plugin (een JACK-client met in- én uitgangen): de naam
+   *  van die node. Bij een bron is het de strip in de rij Plugins, bij een
+   *  bestemming zijn ingang: geen strip, wel te kiezen op een routeknop. */
+  plugin?: string;
   /** Een rec-bus: dan gaan fader en mute over de bus, niet over de node. */
   bus?: BusDef;
   stil: boolean;
@@ -59,6 +63,7 @@ export interface Route {
 }
 
 export interface Mixer {
+  /** Ook de plugins: die hebben `rij: "plugins"`. */
   apps: Strip[];
   hardware: Strip[];
   bestemmingen: Strip[];
@@ -91,6 +96,19 @@ export function bouwMixer(g: Graaf): Mixer {
   const hardware: Strip[] = [];
   const bestemmingen: Strip[] = [];
 
+  // Plugins: JACK-clients met audio in én uit. Eén strip (hun uitgang), en
+  // hun ingang is een bestemming zonder eigen strip.
+  const plugins = new Set(
+    g.knopen
+      .filter((k) => {
+        const ps = perKnoop.get(k.id) ?? [];
+        return k.jack && ps.some((p) => p.ingang) && ps.some((p) => !p.ingang);
+      })
+      .map((k) => k.naam),
+  );
+  const alsPlugin = (naam: string, strips: Strip[], rij: Rij): Strip[] =>
+    strips.map((s) => ({ ...s, plugin: naam, rij }));
+
   for (const k of g.knopen) {
     const ps = perKnoop.get(k.id);
     if (!ps) continue;
@@ -120,15 +138,26 @@ export function bouwMixer(g: Graaf): Mixer {
       // Met een doorgeefluik (lus.rs) is dat de strip van de eerste twee
       // uitgangen; hier blijven alleen de andere paren over.
       const lus = g.knopen.some((n) => n.lus_bron === k.naam);
-      apps.push(...paren(k, uit, "apps", naam, stil ? "silent" : soort, stil, kabels, lus ? 2 : 0));
-      bestemmingen.push(...paren(k, ins, "bestemmingen", naam, `app · ${soort}`, stil, kabels));
+      const bron = paren(k, uit, "apps", naam, stil ? "silent" : soort, stil, kabels, lus ? 2 : 0);
+      const best = paren(k, ins, "bestemmingen", naam, `app · ${soort}`, stil, kabels);
+      if (plugins.has(k.naam)) {
+        apps.push(...alsPlugin(k.naam, bron, "plugins"));
+        bestemmingen.push(...alsPlugin(k.naam, best, "bestemmingen"));
+      } else {
+        apps.push(...bron);
+        bestemmingen.push(...best);
+      }
       continue;
     }
     if (klasse.startsWith("Stream/")) {
       const naam = appNaam(k);
       const onder = (k.media && k.media !== naam ? k.media : null) ?? (stil ? "silent" : "stereo");
-      if (uit.length)
-        apps.push(strip(k, uit, uit.map((_, i) => i), "apps", naam, onder, true, stil));
+      if (uit.length) {
+        const s = strip(k, uit, uit.map((_, i) => i), "apps", naam, onder, true, stil);
+        // Het doorgeefluik van een plugin is de strip van die plugin.
+        const van = k.lus_bron && plugins.has(k.lus_bron) ? k.lus_bron : null;
+        apps.push(van ? { ...s, plugin: van, rij: "plugins" } : s);
+      }
       if (ins.length)
         bestemmingen.push(
           strip(k, ins, ins.map((_, i) => i), "bestemmingen", naam, `app · ${k.media ?? "in"}`, true, stil),

@@ -385,6 +385,16 @@ button:disabled {
   font-size: 0.85em;
 }
 
+.menu-kop {
+  margin-top: 3px;
+  padding: 5px 8px 2px;
+  border-top: 1px solid var(--strip-rand);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--zachter);
+}
+
 .kies-meer {
   font-weight: 400;
   opacity: 0.75;

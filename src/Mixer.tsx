@@ -161,7 +161,8 @@ export function Mixer({
           // Twee delen met een versleepbare scheiding: links de uitgangen
           // (hardware, dan apps die opnemen), rechts de rec-bussen met
           // Record, + Bus en Folder. Elk deel scrollt voor zich.
-          const lijst = mixer.bestemmingen.filter(zichtbaar);
+          // De ingang van een plugin is geen strip: die kies je op een routeknop.
+          const lijst = mixer.bestemmingen.filter((d) => !d.plugin && zichtbaar(d));
           if (!lijst.some((d) => d.bus)) return lijst.map(kaart);
           return [
             <Deling
@@ -208,7 +209,23 @@ export function Mixer({
         })();
 
   const rijen: { id: RijId; titel: string; leeg: string; inhoud: ReactNode[] }[] = [
-    { id: "apps", titel: "Apps", leeg: "No app is playing.", inhoud: mixer.apps.filter(zichtbaar).map(bron) },
+    {
+      id: "apps",
+      titel: "Apps",
+      leeg: "No app is playing.",
+      inhoud: mixer.apps.filter((s) => s.rij === "apps" && zichtbaar(s)).map(bron),
+    },
+    // Plugins: alleen als er een is.
+    ...(mixer.apps.some((s) => s.rij === "plugins")
+      ? [
+          {
+            id: "plugins" as const,
+            titel: "Plugins",
+            leeg: "No plugins.",
+            inhoud: mixer.apps.filter((s) => s.rij === "plugins" && zichtbaar(s)).map(bron),
+          },
+        ]
+      : []),
     { id: "hardware", titel: "Hardware in", leeg: "No inputs.", inhoud: mixer.hardware.filter(zichtbaar).map(bron) },
     { id: "bestemmingen", titel: "Destinations", leeg: "No destinations.", inhoud: bestemmingen },
   ];
@@ -274,7 +291,7 @@ export function Mixer({
   );
 }
 
-export type RijId = "apps" | "hardware" | "bestemmingen";
+export type RijId = "apps" | "plugins" | "hardware" | "bestemmingen";
 
 /** Een verborgen rij staat in dezelfde lijst als verborgen strips. */
 export function rijSleutel(id: RijId): string {
@@ -284,7 +301,7 @@ export function rijSleutel(id: RijId): string {
 // Hoe hoog de rijen zijn, als verhouding (flex-grow). Een voorkeur van de
 // weergave, dus die mag blijven.
 const HOOGTES = "pecanmixer.rijen";
-const GELIJK: Record<RijId, number> = { apps: 1, hardware: 1, bestemmingen: 1 };
+const GELIJK: Record<RijId, number> = { apps: 1, plugins: 1, hardware: 1, bestemmingen: 1 };
 /** Zo laag mag een rij worden bij het slepen, in pixels. */
 const MIN_HOOGTE = 110;
 
@@ -496,7 +513,8 @@ function BronStrip({
   }, [keuze]);
 
   // De knop toont waar de bron echt heen gaat, niet de bewerkte bestemming.
-  const uitgangen = mixer.bestemmingen.filter((d) => !d.bus);
+  // Een plugin stuurt niet naar zichzelf.
+  const uitgangen = mixer.bestemmingen.filter((d) => !d.bus && !(d.plugin && d.plugin === s.plugin));
   const routes = uitgangen.map((d) => ({ d, stand: mixer.route(s, d).stand }));
   const aanLijst = routes.filter((r) => r.stand.soort === "aan");
   const custom = routes.filter((r) => r.stand.soort === "aangepast");
@@ -545,34 +563,50 @@ function BronStrip({
           };
   }
 
+  // Een plugin toont onder zijn naam wat erin gaat.
+  let kaart = s;
+  if (s.plugin) {
+    const ins = mixer.bestemmingen.filter((d) => d.plugin === s.plugin);
+    const erin = mixer.apps
+      .concat(mixer.hardware)
+      .filter((b) => b.plugin !== s.plugin && ins.some((d) => mixer.route(b, d).stand.soort !== "uit"))
+      .map((b) => b.naam);
+    kaart = { ...s, onder: erin.length ? `← ${erin.join(", ")}` : "no input" };
+  }
+
   return (
-    <Kaart s={s} verberg={verberg} rec={rec}>
+    <Kaart s={kaart} verberg={verberg} rec={rec}>
       {knop}
       {keuze && (
         <div
           className="menu contextmenu routes"
           role="menu"
           aria-label={`Outputs for ${s.naam}`}
+          title="Click: only this output. Ctrl+click: add or remove it"
           style={{ left: keuze.x, top: keuze.y }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {uitgangen.map((d) => {
+          {[...uitgangen.filter((d) => !d.plugin), ...uitgangen.filter((d) => d.plugin)].map((d, i, alle) => {
             const st = mixer.route(s, d).stand;
+            const kop = d.plugin && !alle[i - 1]?.plugin ? <div className="menu-kop">Plugins</div> : null;
             if (st.soort === "aangepast")
               return (
-                <button key={d.sleutel} role="menuitem" title={st.uitleg} onClick={naarPatchbay}>
-                  <span className="vink amber">~</span>
-                  {d.naam}
-                  <span className="zacht">custom</span>
-                </button>
+                <Fragment key={d.sleutel}>
+                  {kop}
+                  <button role="menuitem" title={st.uitleg} onClick={naarPatchbay}>
+                    <span className="vink amber">~</span>
+                    {d.naam}
+                    <span className="zacht">custom</span>
+                  </button>
+                </Fragment>
               );
             const aan = st.soort === "aan";
             return (
+              <Fragment key={d.sleutel}>
+              {kop}
               <button
-                key={d.sleutel}
                 role="menuitemcheckbox"
                 aria-checked={aan}
-                title="Click: only this output. Ctrl+click: add or remove it"
                 onClick={(e) => {
                   if (e.ctrlKey || e.metaKey) return schakelRoute(s.sleutel, d.sleutel, aan);
                   const andere = uitgangen
@@ -586,6 +620,7 @@ function BronStrip({
                 {d.naam}
                 {aan && st.handmatig && <span className="zacht">manual</span>}
               </button>
+              </Fragment>
             );
           })}
         </div>

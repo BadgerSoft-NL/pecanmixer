@@ -114,6 +114,11 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   doel wissen zou de stream meteen terugsturen).
   Back to auto: handmatige links weg, doelen wissen, losstaande streams zelf
   op de standaard zetten.
+  Een plugin (JACK-client met audio in én uit, `Strip.plugin`) is één strip
+  in de rij Plugins (`rij: "plugins"`, zit in `apps`): zijn doorgeefluik of
+  eerste paar, met eronder wat erin gaat. Zijn ingang staat wel in
+  `bestemmingen` maar is geen strip: die kies je op een routeknop, onder het
+  kopje Plugins.
   Alle audio komt in de mixer: wat geen `Stream/` of `Audio/` is (JACK-clients
   via pipewire-jack, `client.api = jack`, `Knoop.jack`; nodes zonder
   `media.class`) is een app. Meer dan twee poorten = stereoparen, waarvan

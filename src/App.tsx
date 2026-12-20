@@ -181,6 +181,7 @@ export default function App() {
   const verborgenRijen = (
     [
       ["apps", "Apps"],
+      ["plugins", "Plugins"],
       ["hardware", "Hardware in"],
       ["bestemmingen", "Destinations"],
     ] as const
