@@ -246,6 +246,10 @@ pub enum Opdracht {
     /// Alles stoppen.
     Stop,
     StopBus(String),
+    /// Bij het stoppen: de bronnen achter een doorgeefluik weer direct
+    /// verbinden met waar de lus heen ging (blijvend, `object.linger`), en
+    /// dan de lussen weg. Zo valt Surge niet stil als Pecan Mixer stopt.
+    LussenWeg,
 }
 
 /// De levende spiegel. Leeft zo lang als de app; de draad stopt niet.
@@ -803,7 +807,11 @@ fn sessie(
     let transport: Rc<RefCell<Transport>> = Rc::default();
     let bus = Rc::new(Bus::maak(&core, Rc::clone(&opnemer), 2));
 
+    // Doorgeefluiken met volume, per bron-id.
+    let lussen: Rc<RefCell<BTreeMap<u32, Lus>>> = Rc::default();
+
     let ontvanger = rx.attach(mainloop.loop_(), {
+        let lussen = Rc::clone(&lussen);
         let core = core.clone();
         let registry = registry.clone();
         let bindingen = Rc::clone(&bindingen);
@@ -845,6 +853,13 @@ fn sessie(
             ),
             Opdracht::Stop => eindig(&opnemer, &klok.borrow()),
             Opdracht::StopBus(naam) => eindig_bus(&opnemer, &klok.borrow(), &naam),
+            Opdracht::LussenWeg => {
+                let mut l = lussen.borrow_mut();
+                for (uit, naar) in terug_van_lussen(&l, &staat.borrow()) {
+                    uitvoeren(Opdracht::Verbind { uit, naar }, &core, &registry, &bindingen.borrow(), &gelegd);
+                }
+                l.clear();
+            }
             o => uitvoeren(o, &core, &registry, &bindingen.borrow(), &gelegd),
         }
     });
@@ -856,8 +871,6 @@ fn sessie(
         MIDI.then(|| MidiMeter::maak(&core, Rc::clone(&opnemer), Rc::clone(&klok))).flatten(),
     ));
     let tikken = std::cell::Cell::new(0u32);
-    // Doorgeefluiken met volume, per bron-id.
-    let lussen: Rc<RefCell<BTreeMap<u32, Lus>>> = Rc::default();
 
     let timer = mainloop.loop_().add_timer({
         let staat = Rc::clone(&staat);
@@ -1026,6 +1039,41 @@ fn werk_lussen_bij(
         }
         l.klaar = true;
     }
+}
+
+/// De directe links die de lussen vervangen: van de bron-uitgang naar elke
+/// ingang waar het bijbehorende kanaal van de lus-stream nu heen gaat.
+fn terug_van_lussen(lussen: &BTreeMap<u32, Lus>, s: &Staat) -> Vec<(u32, u32)> {
+    let uitgangen = |knoop: u32| {
+        let mut ps: Vec<&Poort> = s
+            .poorten
+            .values()
+            .filter(|p| p.knoop == knoop && !p.ingang && !p.monitor && p.soort == Soort::Audio)
+            .collect();
+        ps.sort_by_key(|p| (p.volgnummer.unwrap_or(p.id), p.id));
+        ps.into_iter().map(|p| p.id).collect::<Vec<u32>>()
+    };
+    let mut uit = Vec::new();
+    for l in lussen.values() {
+        let Some(bron) = s.knopen.get(&l.bron) else { continue };
+        let Some(stream) = s
+            .knopen
+            .values()
+            .find(|k| k.naam == l.uit_naam && k.lus_bron.as_deref() == Some(bron.naam.as_str()))
+        else {
+            continue;
+        };
+        let bronnen = uitgangen(bron.id);
+        let kanalen = uitgangen(stream.id);
+        if bronnen.is_empty() {
+            continue;
+        }
+        for c in s.kabels.values().filter(|c| c.uit_knoop == stream.id) {
+            let Some(i) = kanalen.iter().position(|p| *p == c.uit_poort) else { continue };
+            uit.push((bronnen[i.min(bronnen.len() - 1)], c.in_poort));
+        }
+    }
+    uit
 }
 
 /// Wat de graph-draad over de opname bijhoudt.
@@ -1246,7 +1294,8 @@ fn uitvoeren(
         | Opdracht::Start
         | Opdracht::StartBus(_)
         | Opdracht::Stop
-        | Opdracht::StopBus(_) => {}
+        | Opdracht::StopBus(_)
+        | Opdracht::LussenWeg => {}
     }
 }
 

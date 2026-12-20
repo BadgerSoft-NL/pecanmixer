@@ -114,8 +114,10 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   app: `Graaf::met_lussen`). Zijn eerste twee uitgangen gaan naar een
   verborgen ingang (`pecanmixer-meter-lus-<pid>-<id>`), de oude links gaan
   weg, en de stream `pecanmixer-lus-…` (`pecanmixer.lus.bron`,
-  `Knoop.lus_bron`) is de strip met fader. Stopt Pecan Mixer, dan is de
-  bron stil tot hij weer start. Zonder lus: "no volume", routes met
+  `Knoop.lus_bron`) is de strip met fader. Bij Quit
+  (`Opdracht::LussenWeg`) gaat de bron eerst weer direct (linger) naar
+  waar de lus heen ging; alleen na een crash is hij stil tot de volgende
+  start. Zonder lus: "no volume", routes met
   handmatige links. Links van een
   JACK-client tellen als "auto": hij verbindt zichzelf, Back to auto blijft
   eraf.

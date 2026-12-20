@@ -9,8 +9,9 @@
 //! stream is voortaan de strip: volume, mute en routes zoals elke app.
 //! WirePlumber zet de stream op de standaard-uitgang.
 //!
-//! De lus leeft zo lang als Pecan Mixer. Stopt die, dan is de bron stil tot
-//! hij weer start (of tot je hem zelf ergens heen patcht).
+//! De lus leeft zo lang als Pecan Mixer. Bij Quit legt Pecan Mixer eerst de
+//! bron weer direct naar waar de lus heen ging (`Opdracht::LussenWeg`); alleen
+//! na een crash is de bron stil tot Pecan Mixer weer start.
 
 use std::ffi::CString;
 use std::ptr;
@@ -26,6 +27,8 @@ pub struct Lus {
     pub bron: u32,
     /// `node.name` van de verborgen ingang.
     pub in_naam: String,
+    /// `node.name` van de stream met volume.
+    pub uit_naam: String,
     /// Kanalen die erdoor gaan: 1 of 2.
     pub kanalen: usize,
     /// De links van de bron naar de ingang. Zonder linger: ze verdwijnen met
@@ -75,7 +78,7 @@ impl Lus {
             eprintln!("pecanmixer: loopback voor {naam} niet geladen");
             return None;
         }
-        Some(Self { module, bron, in_naam, kanalen, links: Vec::new(), klaar: false })
+        Some(Self { module, bron, in_naam, uit_naam, kanalen, links: Vec::new(), klaar: false })
     }
 
     /// De poortnamen van de ingang, in kanaalvolgorde.
