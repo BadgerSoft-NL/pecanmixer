@@ -90,6 +90,11 @@ export function Patchbay({
   const [zoom, zetZoomRuw] = useState(() => begrens(Number(localStorage.getItem(ZOOM_SLEUTEL)) || 1));
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const naZoom = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    naZoom.current?.();
+    naZoom.current = null;
+  }, [zoom]);
 
   /** Zoomt naar `nieuw`, met het punt (px, py) in het venster op zijn plek. */
   const zetZoom = (nieuw: number, px?: number, py?: number) => {
@@ -103,13 +108,16 @@ export function Patchbay({
     if (!el) return;
     const x = px ?? el.clientWidth / 2;
     const y = py ?? el.clientHeight / 2;
-    const vx = (el.scrollLeft + x) / oud;
-    const vy = (el.scrollTop + y) / oud;
+    // De lucht rondom het vlak is in schermpixels en schaalt niet mee.
+    const lx = Math.round(el.clientWidth / 2);
+    const ly = Math.round(el.clientHeight / 2);
+    const vx = (el.scrollLeft + x - lx) / oud;
+    const vy = (el.scrollTop + y - ly) / oud;
     // Na de render staat het vlak op de nieuwe maat; dan pas scrollen.
-    requestAnimationFrame(() => {
-      el.scrollLeft = vx * z - x;
-      el.scrollTop = vy * z - y;
-    });
+    naZoom.current = () => {
+      el.scrollLeft = vx * z + lx - x;
+      el.scrollTop = vy * z + ly - y;
+    };
   };
 
   // Spatie vasthouden: het handje. Slepen schuift het beeld in plaats van
