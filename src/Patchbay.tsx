@@ -158,7 +158,8 @@ export function Patchbay({
   // De beginindeling: twee kolommen, per soort onder elkaar.
   const begin = useMemo(() => {
     const kolom = Math.max(280, ...indeling.groepen.flatMap((g) => g.modules.map(breedte)));
-    const rechtsX = Math.max(MARGE + kolom + MIN_MIDDEN, vlakBreedte / zoom - MARGE - kolom);
+    // Op de breedte bij 100%: zoomen verschuift niets.
+    const rechtsX = Math.max(MARGE + kolom + MIN_MIDDEN, vlakBreedte - MARGE - kolom);
     const y = { links: BOVEN, rechts: BOVEN };
     const begin: Plekken = {};
     for (const g of indeling.groepen) {
@@ -170,7 +171,7 @@ export function Patchbay({
       y[g.kant] += NA_GROEP - TUSSEN;
     }
     return begin;
-  }, [indeling, vlakBreedte, zoom]);
+  }, [indeling, vlakBreedte]);
 
   const modules = indeling.groepen.flatMap((g) => g.modules);
   const plek = (m: Module) => plekken[m.sleutel] ?? begin[m.sleutel];
