@@ -362,7 +362,7 @@ button:disabled {
   z-index: 20;
 }
 
-/* De uitgangen van een bron: blijft open, zodat je er meer kunt kiezen. */
+/* De uitgangen van een bron. */
 .menu.routes {
   max-height: 60vh;
   overflow-y: auto;

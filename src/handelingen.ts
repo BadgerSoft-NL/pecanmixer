@@ -76,6 +76,29 @@ export function schakelRoute(bron: string, best: string, aan: boolean) {
   doe(aan ? "Route off" : "Route on", zet(!aan), zet(aan));
 }
 
+/** Een bron naar één uitgang verplaatsen: die aan, de andere uitgangen
+ *  (`weg`) uit. Eén stap; terug zet de oude uitgangen weer aan. */
+export function verplaatsRoute(bron: string, naar: string, weg: string[]) {
+  const zet = (aan: string[], uit: string[]) => () => {
+    const graaf = g();
+    const m = bouwMixer(graaf);
+    const b = [...m.apps, ...m.hardware].find((s) => s.sleutel === bron);
+    if (!b) return;
+    const doel = (sleutel: string) => m.bestemmingen.find((s) => s.sleutel === sleutel);
+    // Eerst de nieuwe aan: met target.object haalt WirePlumber de oude zelf
+    // weg, en een link die al weg is weghalen kan geen kwaad.
+    for (const sleutel of aan) {
+      const d = doel(sleutel);
+      if (d && m.route(b, d).stand.soort === "uit") schakel(m, graaf, b, d);
+    }
+    for (const sleutel of uit) {
+      const d = doel(sleutel);
+      if (d && m.route(b, d).stand.soort === "aan") schakel(m, graaf, b, d);
+    }
+  };
+  doe("Move route", zet([naar], weg), zet(weg, [naar]));
+}
+
 export function terugNaarAutoStap() {
   const graaf = g();
   const m = bouwMixer(graaf);

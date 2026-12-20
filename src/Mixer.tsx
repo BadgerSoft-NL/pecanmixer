@@ -21,7 +21,7 @@ import {
   type BusConfig,
   type BusStand,
 } from "./bussen";
-import { muteStap, schakelRoute, volumeVastleggen } from "./handelingen";
+import { muteStap, schakelRoute, verplaatsRoute, volumeVastleggen } from "./handelingen";
 import { MeterBalk } from "./Meter";
 import { Looptijd } from "./Transport";
 import {
@@ -490,7 +490,8 @@ function BronStrip({
     )
     .map((d) => d.naam);
 
-  // Klik op de routeknop: een lijst met alle uitgangen, elk aan of uit.
+  // Klik op de routeknop: een lijst met alle uitgangen. Klik = alleen die
+  // uitgang (en dicht), Ctrl+klik = erbij of eraf (blijft open).
   const [keuze, zetKeuze] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!keuze) return;
@@ -595,7 +596,15 @@ function BronStrip({
                 key={d.sleutel}
                 role="menuitemcheckbox"
                 aria-checked={aan}
-                onClick={() => schakelRoute(s.sleutel, d.sleutel, aan)}
+                title="Click: only this output. Ctrl+click: add or remove it"
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) return schakelRoute(s.sleutel, d.sleutel, aan);
+                  const andere = uitgangen
+                    .filter((o) => o.sleutel !== d.sleutel && mixer.route(s, o).stand.soort === "aan")
+                    .map((o) => o.sleutel);
+                  if (!aan || andere.length) verplaatsRoute(s.sleutel, d.sleutel, andere);
+                  zetKeuze(null);
+                }}
               >
                 <span className="vink">{aan ? "✓" : ""}</span>
                 {d.naam}
