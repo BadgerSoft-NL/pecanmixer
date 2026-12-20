@@ -398,31 +398,14 @@ export default function App() {
       )}
 
       {weergave === "patchbay" ? (
-        <>
-          <Patchbay
-            indeling={indeling}
-            soort={tab}
-            plekken={plekken[tab]}
-            zetPlek={(sleutel, plek) =>
-              setPlekken((p) => ({ ...p, [tab]: { ...p[tab], [sleutel]: plek } }))
-            }
-          />
-          <footer className="voet">
-            <span className="legenda">
-              <span className={`lijn ${tab}`} /> connected
-            </span>
-            <span className="legenda">
-              <span className="stip" /> not connected
-            </span>
-            <span className="zacht">
-              Drag between dots to connect · click a cable, then Delete · grab a cable at its input to move it
-            </span>
-            <span className="vul" />
-            {indeling.verborgen.length > 0 && (
-              <span className="zacht">Hidden: {indeling.verborgen.join(", ")}</span>
-            )}
-          </footer>
-        </>
+        <Patchbay
+          indeling={indeling}
+          soort={tab}
+          plekken={plekken[tab]}
+          zetPlek={(sleutel, plek) =>
+            setPlekken((p) => ({ ...p, [tab]: { ...p[tab], [sleutel]: plek } }))
+          }
+        />
       ) : tab === "audio" ? (
         <Mixer
           mixer={mixer}

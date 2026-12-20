@@ -1193,40 +1193,6 @@ button:disabled {
   left: -7px;
 }
 
-/* --- Voet --- */
-
-.voet {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 6px 14px;
-  border-top: 1px solid var(--lijn);
-  background: var(--balk);
-  font-size: 11px;
-  color: var(--poort);
-}
-
-.legenda {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.legenda .lijn {
-  width: 32px;
-  height: 3px;
-  border-radius: 2px;
-  background: #d9543f;
-}
-
-.legenda .lijn.midi {
-  background: #d8bf3a;
-}
-
-.legenda .stip {
-  position: static;
-}
-
 /* --- Nog niet gebouwd --- */
 
 .leeg {
