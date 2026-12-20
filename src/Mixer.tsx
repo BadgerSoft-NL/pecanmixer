@@ -66,7 +66,6 @@ export function Mixer({
       key={s.sleutel}
       s={s}
       mixer={mixer}
-      bewerkt={bewerkt}
       bewerkteBus={bewerkteBus}
       verberg={verberg}
       naarPatchbay={naarPatchbay}
@@ -469,27 +468,16 @@ function Rij({
 function BronStrip({
   s,
   mixer,
-  bewerkt,
   bewerkteBus,
   verberg,
   naarPatchbay,
 }: {
   s: Strip;
   mixer: MixerModel;
-  bewerkt: Strip | null;
   bewerkteBus: Strip | null;
   verberg: (sleutel: string) => void;
   naarPatchbay: () => void;
 }) {
-  const elders = mixer.bestemmingen
-    .filter(
-      (d) =>
-        d.sleutel !== bewerkt?.sleutel &&
-        d.sleutel !== bewerkteBus?.sleutel &&
-        mixer.route(s, d).stand.soort !== "uit",
-    )
-    .map((d) => d.naam);
-
   // Klik op de routeknop: een lijst met alle uitgangen. Klik = alleen die
   // uitgang (en dicht), Ctrl+klik = erbij of eraf (blijft open).
   const [keuze, zetKeuze] = useState<{ x: number; y: number } | null>(null);
@@ -507,45 +495,34 @@ function BronStrip({
     };
   }, [keuze]);
 
-  let knop: ReactNode = <div className="kies-leeg" />;
-  let regel: ReactNode = elders.length ? `also → ${elders.join(", ")}` : "";
-  let amber = false;
-  if (bewerkt) {
-    const r = mixer.route(s, bewerkt);
-    if (r.stand.soort === "aangepast") {
-      knop = (
-        <button className="kies aangepast" onClick={naarPatchbay} title="Custom patch — open in patchbay">
-          custom
-        </button>
-      );
-      regel = r.stand.uitleg;
-      amber = true;
-    } else {
-      const aan = r.stand.soort === "aan";
-      knop = (
-        <button
-          className={`kies${aan ? " aan" : ""}`}
-          aria-pressed={aan}
-          aria-haspopup="menu"
-          title={`Route to ${bewerkt.naam}: ${aan ? "on" : "off"}. Click to choose outputs, Ctrl+click to switch it ${aan ? "off" : "on"}`}
-          onClick={(e) => {
-            if (e.ctrlKey || e.metaKey) schakelRoute(s.sleutel, bewerkt.sleutel, aan);
-            else {
-              const vak = e.currentTarget.getBoundingClientRect();
-              zetKeuze({ x: vak.left, y: vak.bottom + 2 });
-            }
-          }}
-        >
-          {bewerkt.naam}
-          {elders.length > 0 && <span className="kies-meer"> +{elders.length}</span>}
-        </button>
-      );
-      if (r.stand.soort === "aan" && r.stand.handmatig) {
-        regel = "manual";
-        amber = true;
+  // De knop toont waar de bron echt heen gaat, niet de bewerkte bestemming.
+  const uitgangen = mixer.bestemmingen.filter((d) => !d.bus);
+  const routes = uitgangen.map((d) => ({ d, stand: mixer.route(s, d).stand }));
+  const aanLijst = routes.filter((r) => r.stand.soort === "aan");
+  const custom = routes.filter((r) => r.stand.soort === "aangepast");
+  const eerste = aanLijst[0] ?? custom[0];
+  const meer = aanLijst.length + custom.length - 1;
+  const handmatig = aanLijst.some((r) => r.stand.soort === "aan" && r.stand.handmatig);
+  const knop: ReactNode = (
+    <button
+      className={`kies${aanLijst.length ? " aan" : custom.length ? " aangepast" : ""}`}
+      aria-haspopup="menu"
+      title={
+        eerste
+          ? `Output: ${[...aanLijst, ...custom].map((r) => r.d.naam).join(", ")}. Click to choose`
+          : "No output. Click to choose"
       }
-    }
-  }
+      onClick={(e) => {
+        const vak = e.currentTarget.getBoundingClientRect();
+        zetKeuze({ x: vak.left, y: vak.bottom + 2 });
+      }}
+    >
+      {eerste ? eerste.d.naam : "No output"}
+      {meer > 0 && <span className="kies-meer"> +{meer}</span>}
+    </button>
+  );
+  const regel: ReactNode = custom.length ? "custom" : handmatig ? "manual" : "";
+  const amber = custom.length > 0 || handmatig;
 
   // R, altijd naast M: de route naar de gekozen rec-bus. Gaat de bron naar
   // een andere rec-bus, dan is R gedimd rood.
@@ -568,7 +545,6 @@ function BronStrip({
           };
   }
 
-  const uitgangen = mixer.bestemmingen.filter((d) => !d.bus);
   return (
     <Kaart s={s} verberg={verberg} rec={rec}>
       {knop}
