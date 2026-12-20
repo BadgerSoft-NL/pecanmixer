@@ -124,7 +124,9 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
 - `src/geschiedenis.ts`, `src/handelingen.ts` — undo/redo. Elke stap werkt op
   poortparen en de graph van dat moment; stappen zetten een vaste stand
   (niet "keer om"), en undo/redo lopen in een rij met 250 ms ertussen.
-- `src/Mixer.tsx` — de strips; fader is de faderwet van CachyMix. Mute van een
+- `src/Mixer.tsx` — de strips; fader is de faderwet van CachyMix. Klik op de
+  routeknop van een bron = lijst met alle uitgangen, elk aan/uit (blijft open);
+  Ctrl+klik = alleen de bewerkte bestemming schakelen. Mute van een
   paar (geen hele node) gaat via volume 0. Verborgen strips in `localStorage`.
   Rijen kun je verbergen (× op de rij, terug via Hidden; sleutel `rij|…` in
   dezelfde lijst) en tussen twee rijen versleep je de hoogte (flex-grow per

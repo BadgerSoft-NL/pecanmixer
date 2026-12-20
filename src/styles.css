@@ -362,6 +362,34 @@ button:disabled {
   z-index: 20;
 }
 
+/* De uitgangen van een bron: blijft open, zodat je er meer kunt kiezen. */
+.menu.routes {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.menu .vink {
+  width: 1em;
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.menu .vink.amber {
+  color: var(--mute);
+}
+
+.menu .zacht {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 0.85em;
+}
+
+.kies-meer {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
 .menu button:disabled {
   color: var(--zachter);
   background: transparent;

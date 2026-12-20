@@ -490,6 +490,22 @@ function BronStrip({
     )
     .map((d) => d.naam);
 
+  // Klik op de routeknop: een lijst met alle uitgangen, elk aan of uit.
+  const [keuze, zetKeuze] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!keuze) return;
+    const dicht = () => zetKeuze(null);
+    const toets = (e: KeyboardEvent) => e.key === "Escape" && dicht();
+    window.addEventListener("pointerdown", dicht);
+    window.addEventListener("keydown", toets);
+    window.addEventListener("blur", dicht);
+    return () => {
+      window.removeEventListener("pointerdown", dicht);
+      window.removeEventListener("keydown", toets);
+      window.removeEventListener("blur", dicht);
+    };
+  }, [keuze]);
+
   let knop: ReactNode = <div className="kies-leeg" />;
   let regel: ReactNode = elders.length ? `also → ${elders.join(", ")}` : "";
   let amber = false;
@@ -509,10 +525,18 @@ function BronStrip({
         <button
           className={`kies${aan ? " aan" : ""}`}
           aria-pressed={aan}
-          title={`${aan ? "Remove" : "Add"} route to ${bewerkt.naam}`}
-          onClick={() => schakelRoute(s.sleutel, bewerkt.sleutel, aan)}
+          aria-haspopup="menu"
+          title={`Route to ${bewerkt.naam}: ${aan ? "on" : "off"}. Click to choose outputs, Ctrl+click to switch it ${aan ? "off" : "on"}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) schakelRoute(s.sleutel, bewerkt.sleutel, aan);
+            else {
+              const vak = e.currentTarget.getBoundingClientRect();
+              zetKeuze({ x: vak.left, y: vak.bottom + 2 });
+            }
+          }}
         >
           {bewerkt.naam}
+          {elders.length > 0 && <span className="kies-meer"> +{elders.length}</span>}
         </button>
       );
       if (r.stand.soort === "aan" && r.stand.handmatig) {
@@ -543,9 +567,44 @@ function BronStrip({
           };
   }
 
+  const uitgangen = mixer.bestemmingen.filter((d) => !d.bus);
   return (
     <Kaart s={s} verberg={verberg} rec={rec}>
       {knop}
+      {keuze && (
+        <div
+          className="menu contextmenu routes"
+          role="menu"
+          aria-label={`Outputs for ${s.naam}`}
+          style={{ left: keuze.x, top: keuze.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {uitgangen.map((d) => {
+            const st = mixer.route(s, d).stand;
+            if (st.soort === "aangepast")
+              return (
+                <button key={d.sleutel} role="menuitem" title={st.uitleg} onClick={naarPatchbay}>
+                  <span className="vink amber">~</span>
+                  {d.naam}
+                  <span className="zacht">custom</span>
+                </button>
+              );
+            const aan = st.soort === "aan";
+            return (
+              <button
+                key={d.sleutel}
+                role="menuitemcheckbox"
+                aria-checked={aan}
+                onClick={() => schakelRoute(s.sleutel, d.sleutel, aan)}
+              >
+                <span className="vink">{aan ? "✓" : ""}</span>
+                {d.naam}
+                {aan && st.handmatig && <span className="zacht">manual</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className={`regel${amber ? " amber" : ""}`} title={typeof regel === "string" ? regel : undefined}>
         {regel}
       </div>
