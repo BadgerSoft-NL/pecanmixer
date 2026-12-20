@@ -378,6 +378,7 @@ impl Staat {
                 .map(|k| Knoop {
                     doel: self.doelen.get(&k.id).cloned(),
                     xruns: self.xruns.get(&k.id).copied(),
+                    lus_bron: k.lus_bron.clone().or_else(|| self.lus_bron(&k.naam)),
                     ..k.clone()
                 })
                 .collect(),
@@ -490,6 +491,14 @@ impl Staat {
         self.eigen_namen.retain(|_, v| *v != id);
         self.eigen_poorten.retain(|(k, _), p| *p != id && *k != id);
         self.vuil |= was;
+    }
+
+    /// De bron van een lus-stream, uit zijn naam (`pecanmixer-lus-<pid>-<id>`,
+    /// zie `lus.rs`). De property `pecanmixer.lus.bron` staat niet altijd in
+    /// de info: bij onze eigen nodes ontbreekt hij.
+    fn lus_bron(&self, naam: &str) -> Option<String> {
+        let id: u32 = naam.strip_prefix("pecanmixer-lus-")?.rsplit('-').next()?.parse().ok()?;
+        self.knopen.get(&id).map(|k| k.naam.clone())
     }
 
     /// Nieuwe xrun-tellers. Alleen vuil als een van onze nodes erbij zit.
@@ -1059,7 +1068,7 @@ fn terug_van_lussen(lussen: &BTreeMap<u32, Lus>, s: &Staat) -> Vec<(u32, u32)> {
         let Some(stream) = s
             .knopen
             .values()
-            .find(|k| k.naam == l.uit_naam && k.lus_bron.as_deref() == Some(bron.naam.as_str()))
+            .find(|k| k.naam == l.uit_naam)
         else {
             continue;
         };
