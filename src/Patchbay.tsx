@@ -215,10 +215,27 @@ export function Patchbay({
     );
   }
 
-  const inhoudH = Math.max(0, ...modules.map((m) => plek(m).y + hoogte(m) + 40));
-  const inhoudB = Math.max(0, ...modules.map((m) => plek(m).x + breedte(m) + MARGE));
+  // Modules mogen ook links van of boven de beginindeling staan. Het vlak
+  // begint dan eerder: `oo` is zijn linkerbovenhoek in plek-maten (≤ 0).
+  const oo = {
+    x: Math.min(0, ...modules.map((m) => plek(m).x - MARGE)),
+    y: Math.min(0, ...modules.map((m) => plek(m).y - BOVEN)),
+  };
+  const inhoudH = Math.max(0, ...modules.map((m) => plek(m).y + hoogte(m) + 40)) - oo.y;
+  const inhoudB = Math.max(0, ...modules.map((m) => plek(m).x + breedte(m) + MARGE)) - oo.x;
   const onderkant = Math.max(vlakHoogte / zoom, inhoudH);
   const rechterkant = Math.max(vlakBreedte / zoom, inhoudB);
+  // Groeit het vlak naar links of boven, dan schuift het beeld mee: wat je
+  // zag, blijft staan.
+  const vorigeOo = useRef(oo);
+  useLayoutEffect(() => {
+    const el = vlak.current;
+    const v = vorigeOo.current;
+    vorigeOo.current = oo;
+    if (!el || (v.x === oo.x && v.y === oo.y)) return;
+    el.scrollLeft += (v.x - oo.x) * zoom;
+    el.scrollTop += (v.y - oo.y) * zoom;
+  });
   // Rondom een half venster lucht (in schermpixels), zodat je het geheel
   // ook naar het midden kunt schuiven. Bij het openen staat het beeld op de
   // hoek van het vlak, zoals zonder die lucht.
@@ -249,7 +266,7 @@ export function Patchbay({
 
   const binnen = (e: { clientX: number; clientY: number }) => {
     const r = tekenvlak.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
+    return { x: (e.clientX - r.left) / zoom + oo.x, y: (e.clientY - r.top) / zoom + oo.y };
   };
   const pad = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     const d = Math.max(60, Math.abs(b.x - a.x) / 2);
@@ -346,6 +363,7 @@ export function Patchbay({
         onPointerCancel={() => setTrek(null)}
       >
         <svg className={`kabels ${soort}`} width={rechterkant} height={onderkant}>
+          <g transform={`translate(${-oo.x} ${-oo.y})`}>
           {indeling.kabels.map((k) => {
             if (trek?.verplaatst?.kabel === k.id) return null;
             const a = stippen.get(k.uit);
@@ -382,12 +400,14 @@ export function Patchbay({
               d={trek.ingang ? pad(losEinde, stippen.get(trek.van)!) : pad(stippen.get(trek.van)!, losEinde)}
             />
           )}
+          </g>
         </svg>
         {modules.map((m) => (
           <ModuleKaart
             key={m.sleutel}
             m={m}
             plek={plek(m)}
+            oo={oo}
             zetPlek={zetPlek}
             pak={pak}
             bronnen={bronnen}
@@ -420,6 +440,7 @@ export function Patchbay({
 function ModuleKaart({
   m,
   plek,
+  oo,
   zetPlek,
   pak,
   bronnen,
@@ -428,6 +449,8 @@ function ModuleKaart({
 }: {
   m: Module;
   plek: { x: number; y: number };
+  /** Linkerbovenhoek van het vlak, in plek-maten. */
+  oo: { x: number; y: number };
   zetPlek: (sleutel: string, plek: { x: number; y: number }) => void;
   pak: (e: React.PointerEvent, poort: number, ingang: boolean) => void;
   bronnen: (poort: number) => number[];
@@ -443,7 +466,7 @@ function ModuleKaart({
   return (
     <section
       className={`module${m.stil ? " stil" : ""}${sleept ? " sleept" : ""}`}
-      style={{ left: plek.x, top: plek.y, width: breedte(m), zIndex: laag }}
+      style={{ left: plek.x - oo.x, top: plek.y - oo.y, width: breedte(m), zIndex: laag }}
       aria-label={m.titel}
     >
       <header
@@ -460,8 +483,8 @@ function ModuleKaart({
           if (!s) return;
           const p = binnen(e);
           zetPlek(m.sleutel, {
-            x: Math.max(0, p.x - s.dx),
-            y: Math.max(0, p.y - s.dy),
+            x: p.x - s.dx,
+            y: p.y - s.dy,
           });
         }}
         onPointerUp={() => {
