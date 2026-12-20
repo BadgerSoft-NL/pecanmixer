@@ -950,9 +950,59 @@ button:disabled {
   position: relative;
 }
 
+.patchbay-buiten {
+  flex: 1;
+  display: flex;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+
+.vlak-maat {
+  position: relative;
+}
+
 .vlak {
   position: relative;
-  min-width: 100%;
+  transform-origin: 0 0;
+}
+
+/* Zoomknoppen rechtsonder, boven het tekenvlak. */
+.zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--strip);
+  border: 1px solid var(--strip-rand);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px #0008;
+}
+
+.zoom button {
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--tekst);
+}
+
+.zoom button:hover:not(:disabled) {
+  background: var(--rij);
+}
+
+.zoom button:disabled {
+  color: var(--zachter);
+}
+
+.zoom .zoom-stand {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
 }
 
 .kabels {

@@ -11,6 +11,10 @@
 // Alle maten liggen vast, dus de plek van elke poort volgt uit de rekensom
 // hieronder en niet uit het meten van de DOM. Zo lopen kabels nooit een
 // frame achter op een module die versleept wordt.
+//
+// Zoomen: Ctrl+scrollwiel (rond de muis) of de knoppen rechtsonder. Het
+// tekenvlak wordt met een CSS-schaal verkleind; alle rekenwerk blijft in
+// ongeschaalde maten, alleen muisposities gaan door de zoomfactor.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { haalKabelsWeg, legKabel, verplaatsKabel } from "./handelingen";
@@ -35,6 +39,11 @@ const NA_GROEP = 34;
 const MARGE = 60;
 const BOVEN = 22;
 const MIN_MIDDEN = 300;
+
+const ZOOM_MIN = 0.3;
+const ZOOM_MAX = 2;
+const ZOOM_SLEUTEL = "pecanmixer.patchbay.zoom";
+const begrens = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
 
 export type Plekken = Record<string, { x: number; y: number }>;
 
@@ -76,6 +85,44 @@ export function Patchbay({
   const [boven, setBoven] = useState<number | null>(null);
   const [gekozen, setGekozen] = useState<Set<number>>(new Set());
   const [trek, setTrek] = useState<Trek | null>(null);
+  const [zoom, zetZoomRuw] = useState(() => begrens(Number(localStorage.getItem(ZOOM_SLEUTEL)) || 1));
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  /** Zoomt naar `nieuw`, met het punt (px, py) in het venster op zijn plek. */
+  const zetZoom = (nieuw: number, px?: number, py?: number) => {
+    const el = vlak.current;
+    const oud = zoomRef.current;
+    const z = begrens(nieuw);
+    if (z === oud) return;
+    localStorage.setItem(ZOOM_SLEUTEL, String(z));
+    zetZoomRuw(z);
+    zoomRef.current = z;
+    if (!el) return;
+    const x = px ?? el.clientWidth / 2;
+    const y = py ?? el.clientHeight / 2;
+    const vx = (el.scrollLeft + x) / oud;
+    const vy = (el.scrollTop + y) / oud;
+    // Na de render staat het vlak op de nieuwe maat; dan pas scrollen.
+    requestAnimationFrame(() => {
+      el.scrollLeft = vx * z - x;
+      el.scrollTop = vy * z - y;
+    });
+  };
+
+  // Ctrl+scrollwiel zoomt rond de muis. Niet passief, anders zoomt de webview mee.
+  useEffect(() => {
+    const el = vlak.current;
+    if (!el) return;
+    const wiel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zetZoom(zoomRef.current * Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    };
+    el.addEventListener("wheel", wiel, { passive: false });
+    return () => el.removeEventListener("wheel", wiel);
+  }, []);
 
   useLayoutEffect(() => {
     const el = vlak.current;
@@ -111,7 +158,7 @@ export function Patchbay({
   // De beginindeling: twee kolommen, per soort onder elkaar.
   const begin = useMemo(() => {
     const kolom = Math.max(280, ...indeling.groepen.flatMap((g) => g.modules.map(breedte)));
-    const rechtsX = Math.max(MARGE + kolom + MIN_MIDDEN, vlakBreedte - MARGE - kolom);
+    const rechtsX = Math.max(MARGE + kolom + MIN_MIDDEN, vlakBreedte / zoom - MARGE - kolom);
     const y = { links: BOVEN, rechts: BOVEN };
     const begin: Plekken = {};
     for (const g of indeling.groepen) {
@@ -123,7 +170,7 @@ export function Patchbay({
       y[g.kant] += NA_GROEP - TUSSEN;
     }
     return begin;
-  }, [indeling, vlakBreedte]);
+  }, [indeling, vlakBreedte, zoom]);
 
   const modules = indeling.groepen.flatMap((g) => g.modules);
   const plek = (m: Module) => plekken[m.sleutel] ?? begin[m.sleutel];
@@ -137,8 +184,16 @@ export function Patchbay({
     );
   }
 
-  const onderkant = Math.max(400, ...modules.map((m) => plek(m).y + hoogte(m) + 40));
-  const rechterkant = Math.max(vlakBreedte, ...modules.map((m) => plek(m).x + breedte(m) + MARGE));
+  const inhoudH = Math.max(0, ...modules.map((m) => plek(m).y + hoogte(m) + 40));
+  const inhoudB = Math.max(0, ...modules.map((m) => plek(m).x + breedte(m) + MARGE));
+  const onderkant = Math.max(400 / zoom, inhoudH);
+  const rechterkant = Math.max(vlakBreedte / zoom, inhoudB);
+  const passend = () => {
+    const el = vlak.current;
+    if (!el || !inhoudB || !inhoudH) return;
+    zetZoom(Math.min(1, el.clientWidth / inhoudB, el.clientHeight / inhoudH));
+    requestAnimationFrame(() => el.scrollTo(0, 0));
+  };
 
   // Wat er bij een ingang binnenkomt: de uitgangen die erheen gaan.
   const bronnen = (poort: number) =>
@@ -146,7 +201,7 @@ export function Patchbay({
 
   const binnen = (e: { clientX: number; clientY: number }) => {
     const r = tekenvlak.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
   };
   const pad = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     const d = Math.max(60, Math.abs(b.x - a.x) / 2);
@@ -199,11 +254,13 @@ export function Patchbay({
   const losEinde = trek && (trek.doel !== null ? stippen.get(trek.doel)! : { x: trek.x, y: trek.y });
 
   return (
+    <div className="patchbay-buiten">
     <div className="patchbay" ref={vlak}>
+      <div className="vlak-maat" style={{ width: rechterkant * zoom, height: onderkant * zoom }}>
       <div
         className={`vlak${trek ? " trekt" : ""}`}
         ref={tekenvlak}
-        style={{ height: onderkant, width: rechterkant }}
+        style={{ height: onderkant, width: rechterkant, transform: zoom === 1 ? undefined : `scale(${zoom})` }}
         onPointerDown={(e) => {
           // Klikken op lege ruimte: niets meer gekozen.
           if (e.target === e.currentTarget || (e.target as Element).tagName === "svg") setGekozen(new Set());
@@ -262,8 +319,25 @@ export function Patchbay({
             pak={pak}
             bronnen={bronnen}
             doel={trek?.doel ?? null}
+            zoom={zoom}
           />
         ))}
+      </div>
+      </div>
+    </div>
+      <div className="zoom" role="group" aria-label="Zoom">
+        <button title="Zoom out (Ctrl+scroll)" aria-label="Zoom out" onClick={() => zetZoom(zoom / 1.2)} disabled={zoom <= ZOOM_MIN}>
+          −
+        </button>
+        <button className="zoom-stand" title="Back to 100%" onClick={() => zetZoom(1)}>
+          {Math.round(zoom * 100)}%
+        </button>
+        <button title="Zoom in (Ctrl+scroll)" aria-label="Zoom in" onClick={() => zetZoom(zoom * 1.2)} disabled={zoom >= ZOOM_MAX}>
+          +
+        </button>
+        <button title="Fit everything in view" onClick={passend}>
+          Fit
+        </button>
       </div>
     </div>
   );
@@ -276,6 +350,7 @@ function ModuleKaart({
   pak,
   bronnen,
   doel,
+  zoom,
 }: {
   m: Module;
   plek: { x: number; y: number };
@@ -284,6 +359,7 @@ function ModuleKaart({
   bronnen: (poort: number) => number[];
   /** De poort waar een kabel nu naartoe wil. */
   doel: number | null;
+  zoom: number;
 }) {
   const sleep = useRef<{ dx: number; dy: number } | null>(null);
   const [sleept, setSleept] = useState(false);
@@ -299,7 +375,7 @@ function ModuleKaart({
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          sleep.current = { dx: e.clientX - plek.x, dy: e.clientY - plek.y };
+          sleep.current = { dx: e.clientX / zoom - plek.x, dy: e.clientY / zoom - plek.y };
           setSleept(true);
           setLaag(++bovenste);
         }}
@@ -307,8 +383,8 @@ function ModuleKaart({
           const s = sleep.current;
           if (!s) return;
           zetPlek(m.sleutel, {
-            x: Math.max(0, e.clientX - s.dx),
-            y: Math.max(0, e.clientY - s.dy),
+            x: Math.max(0, e.clientX / zoom - s.dx),
+            y: Math.max(0, e.clientY / zoom - s.dy),
           });
         }}
         onPointerUp={() => {
