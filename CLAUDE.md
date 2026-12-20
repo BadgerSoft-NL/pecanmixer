@@ -95,7 +95,8 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   groepskopjes: modules zijn versleepbaar. Plekken alleen in het geheugen.
   Zoom (Ctrl+scrollwiel rond de muis, knoppen rechtsonder, Fit): een
   CSS-schaal op het tekenvlak, rekenwerk blijft ongeschaald; muisposities
-  gaan door de zoomfactor. Zoom in `localStorage`.
+  gaan door de zoomfactor. Zoom in `localStorage`. Spatie vasthouden =
+  handje: slepen schuift het beeld.
 - `src/mixer.ts` — het "edit mix"-model. Hardware met AUX-kanalen wordt in
   stereoparen geknipt. Route bron→bestemming: geen links = uit, precies de
   verwachte (FL→FL, of op volgorde) = aan, al het andere = aangepast (alleen

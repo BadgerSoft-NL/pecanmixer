@@ -958,6 +958,19 @@ button:disabled {
   min-width: 0;
 }
 
+/* Spatie vast: het handje, en niets in het vlak reageert op de muis. */
+.patchbay.hand {
+  cursor: grab;
+}
+
+.patchbay.hand.pant {
+  cursor: grabbing;
+}
+
+.patchbay.hand .vlak {
+  pointer-events: none;
+}
+
 .vlak-maat {
   position: relative;
 }

@@ -12,6 +12,7 @@
 // hieronder en niet uit het meten van de DOM. Zo lopen kabels nooit een
 // frame achter op een module die versleept wordt.
 //
+// Spatie ingedrukt houden = handje: slepen schuift het beeld.
 // Zoomen: Ctrl+scrollwiel (rond de muis) of de knoppen rechtsonder. Het
 // tekenvlak wordt met een CSS-schaal verkleind; alle rekenwerk blijft in
 // ongeschaalde maten, alleen muisposities gaan door de zoomfactor.
@@ -109,6 +110,30 @@ export function Patchbay({
       el.scrollTop = vy * z - y;
     });
   };
+
+  // Spatie vasthouden: het handje. Slepen schuift het beeld in plaats van
+  // modules of kabels te pakken.
+  const [hand, zetHand] = useState(false);
+  const pan = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
+  const [pant, zetPant] = useState(false);
+  useEffect(() => {
+    const neer = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.code !== "Space" || (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return;
+      e.preventDefault();
+      zetHand(true);
+    };
+    const op = (e: KeyboardEvent) => e.code === "Space" && zetHand(false);
+    const weg = () => zetHand(false);
+    window.addEventListener("keydown", neer);
+    window.addEventListener("keyup", op);
+    window.addEventListener("blur", weg);
+    return () => {
+      window.removeEventListener("keydown", neer);
+      window.removeEventListener("keyup", op);
+      window.removeEventListener("blur", weg);
+    };
+  }, []);
 
   // Ctrl+scrollwiel zoomt rond de muis. Niet passief, anders zoomt de webview mee.
   useEffect(() => {
@@ -256,7 +281,31 @@ export function Patchbay({
 
   return (
     <div className="patchbay-buiten">
-    <div className="patchbay" ref={vlak}>
+    <div
+      className={`patchbay${hand ? " hand" : ""}${pant ? " pant" : ""}`}
+      ref={vlak}
+      onPointerDownCapture={(e) => {
+        if (!hand || e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pan.current = { x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };
+        zetPant(true);
+      }}
+      onPointerMoveCapture={(e) => {
+        const p = pan.current;
+        if (!p) return;
+        e.stopPropagation();
+        e.currentTarget.scrollLeft = p.l - (e.clientX - p.x);
+        e.currentTarget.scrollTop = p.t - (e.clientY - p.y);
+      }}
+      onPointerUpCapture={(e) => {
+        if (!pan.current) return;
+        e.stopPropagation();
+        pan.current = null;
+        zetPant(false);
+      }}
+    >
       <div className="vlak-maat" style={{ width: rechterkant * zoom, height: onderkant * zoom }}>
       <div
         className={`vlak${trek ? " trekt" : ""}`}
