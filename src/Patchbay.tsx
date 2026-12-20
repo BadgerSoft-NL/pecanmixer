@@ -369,7 +369,7 @@ export function Patchbay({
             pak={pak}
             bronnen={bronnen}
             doel={trek?.doel ?? null}
-            zoom={zoom}
+            binnen={binnen}
           />
         ))}
       </div>
@@ -400,7 +400,7 @@ function ModuleKaart({
   pak,
   bronnen,
   doel,
-  zoom,
+  binnen,
 }: {
   m: Module;
   plek: { x: number; y: number };
@@ -409,7 +409,8 @@ function ModuleKaart({
   bronnen: (poort: number) => number[];
   /** De poort waar een kabel nu naartoe wil. */
   doel: number | null;
-  zoom: number;
+  /** Muispositie in het tekenvlak, ongeschaald. Volgt scrollen en zoom. */
+  binnen: (e: { clientX: number; clientY: number }) => { x: number; y: number };
 }) {
   const sleep = useRef<{ dx: number; dy: number } | null>(null);
   const [sleept, setSleept] = useState(false);
@@ -425,16 +426,18 @@ function ModuleKaart({
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          sleep.current = { dx: e.clientX / zoom - plek.x, dy: e.clientY / zoom - plek.y };
+          const p = binnen(e);
+          sleep.current = { dx: p.x - plek.x, dy: p.y - plek.y };
           setSleept(true);
           setLaag(++bovenste);
         }}
         onPointerMove={(e) => {
           const s = sleep.current;
           if (!s) return;
+          const p = binnen(e);
           zetPlek(m.sleutel, {
-            x: Math.max(0, e.clientX / zoom - s.dx),
-            y: Math.max(0, e.clientY / zoom - s.dy),
+            x: Math.max(0, p.x - s.dx),
+            y: Math.max(0, p.y - s.dy),
           });
         }}
         onPointerUp={() => {
