@@ -117,7 +117,10 @@ export function bouwMixer(g: Graaf): Mixer {
       // WirePlumber stuurt die niet, dus routes gaan met handmatige links.
       const naam = appNaam(k);
       const soort = k.jack ? "JACK" : klasse || "app";
-      apps.push(...paren(k, uit, "apps", naam, stil ? "silent" : soort, stil, kabels));
+      // Met een doorgeefluik (lus.rs) is dat de strip van de eerste twee
+      // uitgangen; hier blijven alleen de andere paren over.
+      const lus = g.knopen.some((n) => n.lus_bron === k.naam);
+      apps.push(...paren(k, uit, "apps", naam, stil ? "silent" : soort, stil, kabels, lus ? 2 : 0));
       bestemmingen.push(...paren(k, ins, "bestemmingen", naam, `app · ${soort}`, stil, kabels));
       continue;
     }
@@ -253,11 +256,21 @@ function strip(
  * Een app zonder stream-klasse (JACK) in stereoparen: een JUCE-app opent er
  * zo 18. Het eerste paar staat er altijd, de rest alleen als er iets aan hangt.
  */
-function paren(k: Knoop, ps: Poort[], rij: Rij, naam: string, onder: string, stil: boolean, kabels: Kabel[]): Strip[] {
-  if (ps.length <= 2) return ps.length ? [strip(k, ps, ps.map((_, i) => i), rij, naam, onder, false, stil)] : [];
+function paren(
+  k: Knoop,
+  ps: Poort[],
+  rij: Rij,
+  naam: string,
+  onder: string,
+  stil: boolean,
+  kabels: Kabel[],
+  vanaf = 0,
+): Strip[] {
+  if (vanaf === 0 && ps.length <= 2)
+    return ps.length ? [strip(k, ps, ps.map((_, i) => i), rij, naam, onder, false, stil)] : [];
   const bezet = new Set(kabels.flatMap((c) => [c.uit_poort, c.in_poort]));
   const uit: Strip[] = [];
-  for (let i = 0; i < ps.length; i += 2) {
+  for (let i = vanaf; i < ps.length; i += 2) {
     const paar = ps.slice(i, i + 2);
     if (i > 0 && !paar.some((p) => bezet.has(p.id))) continue;
     const nrs = paar.map((_, j) => i + j + 1).join("/");

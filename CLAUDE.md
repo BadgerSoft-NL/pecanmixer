@@ -108,8 +108,15 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   Alle audio komt in de mixer: wat geen `Stream/` of `Audio/` is (JACK-clients
   via pipewire-jack, `client.api = jack`, `Knoop.jack`; nodes zonder
   `media.class`) is een app. Meer dan twee poorten = stereoparen, waarvan
-  het eerste altijd en de rest alleen met een link (JUCE opent er 18). Geen
-  volume ("no volume"), routes met handmatige links. Links van een
+  het eerste altijd en de rest alleen met een link (JUCE opent er 18). Een
+  JACK-client heeft geen volume; daarom zet `src-tauri/src/lus.rs` er een
+  doorgeefluik achter (`module-loopback` in de eigen context, alleen in de
+  app: `Graaf::met_lussen`). Zijn eerste twee uitgangen gaan naar een
+  verborgen ingang (`pecanmixer-meter-lus-<pid>-<id>`), de oude links gaan
+  weg, en de stream `pecanmixer-lus-…` (`pecanmixer.lus.bron`,
+  `Knoop.lus_bron`) is de strip met fader. Stopt Pecan Mixer, dan is de
+  bron stil tot hij weer start. Zonder lus: "no volume", routes met
+  handmatige links. Links van een
   JACK-client tellen als "auto": hij verbindt zichzelf, Back to auto blijft
   eraf.
 - `src/geschiedenis.ts`, `src/handelingen.ts` — undo/redo. Elke stap werkt op

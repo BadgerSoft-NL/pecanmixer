@@ -25,6 +25,8 @@ export interface Knoop {
   volume: number[] | null;
   /** Een JACK-client (pipewire-jack): geen media.class, geen volume. */
   jack?: boolean;
+  /** Deze stream is het doorgeefluik met volume van die bron (node.name). */
+  lus_bron?: string | null;
   mute: boolean | null;
   /** Xruns volgens de profiler (de ERR van pw-top), oplopend sinds de node
    *  draait. Ontbreekt of null: nog niets gemeld. */

@@ -34,6 +34,7 @@ use serde::Serialize;
 
 use crate::meter::{self, Meter};
 use crate::midimeter::{Activiteit, MidiMeter};
+use crate::lus::Lus;
 use crate::profiel::{Profiler, Xruns};
 use crate::opname::{self, Actief, Bericht, Bus, Klok, KlokStand, MidiBestand, Opnemer, Spoor};
 
@@ -84,6 +85,9 @@ pub struct Knoop {
     /// `client.api` is `jack`: een JACK-client via pipewire-jack. Zonder
     /// `media.class` en zonder volume; voor de mixer een app.
     pub jack: bool,
+    /// De bron waarvoor deze stream het doorgeefluik met volume is (zie
+    /// `lus.rs`): de `node.name` van die bron.
+    pub lus_bron: Option<String>,
     /// `application.name` van een stream: "Firefox".
     pub app: Option<String>,
     /// `media.name` van een stream: de titel van wat er speelt.
@@ -251,13 +255,25 @@ pub struct Graaf {
 }
 
 impl Graaf {
+    /// De spiegel, zonder iets aan de graph te veranderen uit zichzelf (voor
+    /// de voorbeelden).
     pub fn start(melder: Melder) -> Self {
+        Self::begin(melder, false)
+    }
+
+    /// Zoals [`Graaf::start`], en met een doorgeefluik met volume achter
+    /// elke bron zonder volume (zie `lus.rs`). Dat doet alleen de app.
+    pub fn met_lussen(melder: Melder) -> Self {
+        Self::begin(melder, true)
+    }
+
+    fn begin(melder: Melder, lussen: bool) -> Self {
         let laatste = Arc::new(Mutex::new(Momentopname::default()));
         let gedeeld = Arc::clone(&laatste);
         let (tx, rx) = pw::channel::channel();
         std::thread::Builder::new()
             .name("pecanmixer-graaf".to_owned())
-            .spawn(move || draad(gedeeld, melder, rx))
+            .spawn(move || draad(gedeeld, melder, rx, lussen))
             .expect("graph-draad starten");
         Self {
             laatste,
@@ -281,6 +297,7 @@ fn draad(
     laatste: Arc<Mutex<Momentopname>>,
     melder: Melder,
     mut rx: pw::channel::Receiver<Opdracht>,
+    lussen: bool,
 ) {
     pw::init();
     let melder = Rc::new(melder);
@@ -293,7 +310,7 @@ fn draad(
     });
     let overig: Rc<dyn Fn(Melding)> = Rc::new(move |m: Melding| melder(m));
     loop {
-        rx = match sessie(Rc::clone(&meld), Rc::clone(&overig), rx) {
+        rx = match sessie(Rc::clone(&meld), Rc::clone(&overig), rx, lussen) {
             (Ok(()), rx) => rx,
             (Err(fout), rx) => {
                 eprintln!("pecanmixer: PipeWire: {fout}");
@@ -328,6 +345,8 @@ struct Staat {
     standaard_bron: Option<String>,
     /// Onze eigen meter-nodes: die horen niet in de graph van de gebruiker.
     eigen: BTreeSet<u32>,
+    /// `node.name` → id van onze eigen nodes, voor de lussen.
+    eigen_namen: BTreeMap<String, u32>,
     /// De poorten van onze eigen nodes: (node, poortnaam) → id, om te linken.
     eigen_poorten: BTreeMap<(u32, String), u32>,
     /// Er is iets veranderd sinds de laatste melding.
@@ -369,8 +388,9 @@ impl Staat {
     fn global(&mut self, id: u32, soort: &ObjectType, props: &DictRef) {
         match soort {
             ObjectType::Node => {
-                if props.get("node.name").is_some_and(|n| n.starts_with(meter::VOORVOEGSEL)) {
+                if let Some(n) = props.get("node.name").filter(|n| n.starts_with(meter::VOORVOEGSEL)) {
                     self.eigen.insert(id);
+                    self.eigen_namen.insert(n.to_owned(), id);
                     return;
                 }
                 self.knopen.insert(
@@ -384,6 +404,7 @@ impl Staat {
                         klasse: tekst(props, "media.class"),
                         apparaat: getal(props, "device.id"),
                         jack: props.get("client.api") == Some("jack"),
+                        lus_bron: None,
                         app: None,
                         media: None,
                         stand: None,
@@ -462,6 +483,7 @@ impl Staat {
             | self.doelen.remove(&id).is_some();
         self.xruns.remove(&id);
         self.eigen.remove(&id);
+        self.eigen_namen.retain(|_, v| *v != id);
         self.eigen_poorten.retain(|(k, _), p| *p != id && *k != id);
         self.vuil |= was;
     }
@@ -488,6 +510,7 @@ impl Staat {
         });
         if let Some(props) = info.props() {
             k.app = tekst(props, "application.name");
+            k.lus_bron = tekst(props, "pecanmixer.lus.bron");
             k.media = tekst(props, "media.name");
             // De info kan rijker zijn dan het register.
             if let Some(b) = tekst(props, "node.description") {
@@ -627,6 +650,7 @@ fn sessie(
     meld: Rc<dyn Fn(Momentopname)>,
     meld_overig: Rc<dyn Fn(Melding)>,
     rx: pw::channel::Receiver<Opdracht>,
+    lussen_aan: bool,
 ) -> (Result<(), pw::Error>, pw::channel::Receiver<Opdracht>) {
     let opzet = || -> Result<_, pw::Error> {
         let mainloop = pw::main_loop::MainLoopRc::new(None)?;
@@ -639,7 +663,7 @@ fn sessie(
         let registry = core.get_registry_rc()?;
         Ok((mainloop, context, core, registry))
     };
-    let (mainloop, _context, core, registry) = match opzet() {
+    let (mainloop, context, core, registry) = match opzet() {
         Ok(v) => v,
         Err(fout) => return (Err(fout), rx),
     };
@@ -832,6 +856,8 @@ fn sessie(
         MIDI.then(|| MidiMeter::maak(&core, Rc::clone(&opnemer), Rc::clone(&klok))).flatten(),
     ));
     let tikken = std::cell::Cell::new(0u32);
+    // Doorgeefluiken met volume, per bron-id.
+    let lussen: Rc<RefCell<BTreeMap<u32, Lus>>> = Rc::default();
 
     let timer = mainloop.loop_().add_timer({
         let staat = Rc::clone(&staat);
@@ -842,7 +868,13 @@ fn sessie(
         let klok = Rc::clone(&klok);
         let transport = Rc::clone(&transport);
         let bus = Rc::clone(&bus);
+        let lussen = Rc::clone(&lussen);
+        let context = context.clone();
+        let registry = registry.clone();
         move |_| {
+            if lussen_aan {
+                werk_lussen_bij(&mut lussen.borrow_mut(), &staat.borrow(), &context, &core, &registry);
+            }
             // Start of Stop van de externe klok.
             let verzoek = klok.borrow_mut().verzoek.take();
             match verzoek {
@@ -929,7 +961,71 @@ fn sessie(
     eindig(&opnemer, &klok.borrow());
     meters.borrow_mut().clear();
     midi.borrow_mut().take();
+    lussen.borrow_mut().clear();
     (Ok(()), ontvanger.deattach())
+}
+
+/// Een lus voor elke JACK-client met audio-uitgangen; weg als de bron weg
+/// is. Zodra de ingang van een lus er is, gaan de eerste uitgangen van de
+/// bron erin en verdwijnen hun oude links (de lus-stream neemt hun plek in).
+fn werk_lussen_bij(
+    lussen: &mut BTreeMap<u32, Lus>,
+    s: &Staat,
+    context: &pw::context::ContextRc,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+) {
+    let zonder_volume = |k: &Knoop| k.jack && k.klasse.is_none();
+    lussen.retain(|id, _| s.knopen.get(id).is_some_and(zonder_volume));
+    for k in s.knopen.values().filter(|k| zonder_volume(k)) {
+        let mut uit: Vec<&Poort> = s
+            .poorten
+            .values()
+            .filter(|p| p.knoop == k.id && !p.ingang && !p.monitor && p.soort == Soort::Audio)
+            .collect();
+        if uit.is_empty() {
+            continue;
+        }
+        uit.sort_by_key(|p| (p.volgnummer.unwrap_or(p.id), p.id));
+        let Some(l) = lussen.get_mut(&k.id) else {
+            let titel = k.beschrijving.as_deref().unwrap_or(&k.naam);
+            if let Some(l) = Lus::maak(context, k.id, &k.naam, titel, uit.len().min(2)) {
+                lussen.insert(k.id, l);
+            }
+            continue;
+        };
+        if l.klaar {
+            continue;
+        }
+        let Some(&in_id) = s.eigen_namen.get(&l.in_naam) else {
+            continue;
+        };
+        let Some(doelen) = l
+            .ingangen()
+            .iter()
+            .map(|n| s.eigen_poorten.get(&(in_id, (*n).to_owned())).copied())
+            .collect::<Option<Vec<u32>>>()
+        else {
+            continue;
+        };
+        let bronnen: Vec<u32> = uit.iter().take(l.kanalen).map(|p| p.id).collect();
+        for (i, doel) in doelen.iter().enumerate() {
+            let bron = bronnen[i.min(bronnen.len() - 1)];
+            let props = pw::properties::properties! {
+                "link.output.port" => bron.to_string(),
+                "link.input.node" => in_id.to_string(),
+                "link.input.port" => doel.to_string(),
+            };
+            match core.create_object::<pw::link::Link>("link-factory", &props) {
+                Ok(link) => l.links.push(link),
+                Err(fout) => eprintln!("pecanmixer: lus {bron} → {doel}: {fout}"),
+            }
+        }
+        for c in s.kabels.values().filter(|c| bronnen.contains(&c.uit_poort)) {
+            registry.destroy_global(c.id);
+        }
+        l.klaar = true;
+    }
 }
 
 /// Wat de graph-draad over de opname bijhoudt.

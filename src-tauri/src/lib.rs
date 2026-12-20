@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod graaf;
+pub mod lus;
 pub mod meter;
 pub mod midimeter;
 pub mod opname;
@@ -110,7 +111,7 @@ pub fn run() {
                 tray::toon_venster(app.handle());
             }
             let handle = app.handle().clone();
-            app.manage(Graaf::start(Box::new(move |m| match m {
+            app.manage(Graaf::met_lussen(Box::new(move |m| match m {
                 Melding::Graaf(g) => {
                     let (verbonden, rate) = (g.verbonden, g.rate);
                     tray::werk_bij(&handle, |s| {
