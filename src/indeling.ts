@@ -172,7 +172,7 @@ function audioModules(g: Graaf, k: Knoop, poorten: Poort[], voeg: Voeg, verborge
   // loopback niet.
   const fysiek = k.apparaat !== null || poorten.some((p) => p.fysiek);
 
-  if (klasse.startsWith("Stream/")) {
+  if (klasse.startsWith("Stream/") || !klasse.startsWith("Audio/")) {
     const titel = appNaam(k);
     const icoon = appIcoon(isBus(k) ? "opname" : titel, klasse.startsWith("Stream/Input"));
     const media = k.media && k.media !== titel ? k.media : null;

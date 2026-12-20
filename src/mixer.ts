@@ -111,6 +111,16 @@ export function bouwMixer(g: Graaf): Mixer {
       }
       continue;
     }
+    if (!klasse.startsWith("Stream/") && !klasse.startsWith("Audio/")) {
+      // Alles met audio dat geen stream of apparaat is (een JACK-client via
+      // pipewire-jack, een node zonder media.class) is voor de mixer een app.
+      // WirePlumber stuurt die niet, dus routes gaan met handmatige links.
+      const naam = appNaam(k);
+      const soort = k.jack ? "JACK" : klasse || "app";
+      apps.push(...paren(k, uit, "apps", naam, stil ? "silent" : soort, stil, kabels));
+      bestemmingen.push(...paren(k, ins, "bestemmingen", naam, `app · ${soort}`, stil, kabels));
+      continue;
+    }
     if (klasse.startsWith("Stream/")) {
       const naam = appNaam(k);
       const onder = (k.media && k.media !== naam ? k.media : null) ?? (stil ? "silent" : "stereo");
@@ -135,7 +145,7 @@ export function bouwMixer(g: Graaf): Mixer {
   hardware.sort(hw);
   // Hardware, dan de Rec bus, dan apps die opnemen.
   bestemmingen.sort((a, b) => {
-    const soort = (s: Strip) => (isBus(s.knoop) ? 1 : s.knoop.klasse?.startsWith("Stream/") ? 2 : 0);
+    const soort = (s: Strip) => (isBus(s.knoop) ? 1 : s.knoop.klasse?.startsWith("Audio/") ? 0 : 2);
     const appA = soort(a);
     const appB = soort(b);
     if (appA === 1 && appB === 1) return a.bus!.kanalen[0] - b.bus!.kanalen[0];
@@ -165,6 +175,9 @@ export function bouwMixer(g: Graaf): Mixer {
     const naar = knopen.get(c.in_knoop);
     if (!uit || !naar) return false;
     if (uit.doel !== null || naar.doel !== null) return false;
+    // Een JACK-client verbindt zichzelf; WirePlumber legt die links nooit
+    // terug, dus "Back to auto" moet ervan afblijven.
+    if (uit.jack || naar.jack) return true;
     if (isUitStream(uit)) return !!wpStrip(uit)?.poorten.some((p) => p.id === c.in_poort);
     if (isInStream(naar)) return !!wpStrip(naar)?.poorten.some((p) => p.id === c.uit_poort);
     return c.client !== null && wp.has(c.client);
@@ -234,6 +247,23 @@ function strip(
 ): Strip {
   const sleutel = `${knoop.naam}|${rij}|${poorten.map((p) => p.naam).join(",")}`;
   return { sleutel, knoop, poorten, naam, onder, rij, kanalen, doelbaar, stil };
+}
+
+/**
+ * Een app zonder stream-klasse (JACK) in stereoparen: een JUCE-app opent er
+ * zo 18. Het eerste paar staat er altijd, de rest alleen als er iets aan hangt.
+ */
+function paren(k: Knoop, ps: Poort[], rij: Rij, naam: string, onder: string, stil: boolean, kabels: Kabel[]): Strip[] {
+  if (ps.length <= 2) return ps.length ? [strip(k, ps, ps.map((_, i) => i), rij, naam, onder, false, stil)] : [];
+  const bezet = new Set(kabels.flatMap((c) => [c.uit_poort, c.in_poort]));
+  const uit: Strip[] = [];
+  for (let i = 0; i < ps.length; i += 2) {
+    const paar = ps.slice(i, i + 2);
+    if (i > 0 && !paar.some((p) => bezet.has(p.id))) continue;
+    const nrs = paar.map((_, j) => i + j + 1).join("/");
+    uit.push(strip(k, paar, paar.map((_, j) => i + j), rij, `${naam} ${nrs}`, onder, false, stil));
+  }
+  return uit;
 }
 
 /** Een apparaat met genummerde kanalen in stereoparen, anders in één strip. */
