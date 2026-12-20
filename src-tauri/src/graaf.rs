@@ -134,6 +134,8 @@ pub struct Momentopname {
     /// Samplerate van de graph: de geforceerde als die er is, anders de standaard.
     pub rate: Option<u32>,
     pub quantum: Option<u32>,
+    /// `clock.force-quantum`, als die gezet is (0 telt als niet gezet).
+    pub force_quantum: Option<u32>,
     /// `node.name` van de standaard-uitgang en -ingang.
     pub standaard_sink: Option<String>,
     pub standaard_bron: Option<String>,
@@ -218,6 +220,10 @@ pub enum Opdracht {
     /// Volume per kanaal, lineair.
     ZetVolume { knoop: u32, volume: Vec<f32> },
     ZetMute { knoop: u32, mute: bool },
+    /// `clock.force-quantum` in de `settings`-metadata: de buffergrootte van
+    /// de hele graph. `None` wist hem (0), dan kiest PipeWire zelf weer.
+    /// Live, zoals `pw-metadata`: na een herstart van PipeWire is hij weg.
+    ZetQuantum(Option<u32>),
     /// Opties voor de volgende opname, en welke klok.
     ZetTransport(Opties),
     /// Hoeveel kanalen de Rec bus heeft, en hun gain (lineair, 0 = mute).
@@ -325,6 +331,7 @@ impl Staat {
             verbonden: true,
             rate: self.force_rate.or(self.rate),
             quantum: self.force_quantum.or(self.quantum),
+            force_quantum: self.force_quantum,
             standaard_sink: self.standaard_sink.clone(),
             standaard_bron: self.standaard_bron.clone(),
             wireplumber: self
@@ -1091,6 +1098,16 @@ fn uitvoeren(
         Opdracht::ZetMute { knoop, mute } => {
             let eigenschap = Property::new(pw::spa::sys::SPA_PROP_mute, Value::Bool(mute));
             stuur_props(bindingen, knoop, eigenschap);
+        }
+        Opdracht::ZetQuantum(q) => {
+            let Some(meta) = bindingen.values().find_map(|b| match b {
+                Binding::Metadata(m, _, naam) if naam == "settings" => Some(m),
+                _ => None,
+            }) else {
+                return;
+            };
+            let waarde = q.unwrap_or(0).to_string();
+            meta.set_property(0, "clock.force-quantum", Some("Spa:Int"), Some(&waarde));
         }
         // Die handelt de ontvanger in `sessie` zelf af.
         Opdracht::ZetTransport(_)

@@ -26,8 +26,9 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   gebonden omdat `application.name`, `media.name` en de Props (volume, mute)
   alleen daar staan. Valt de server weg, dan verbindt hij na 2 s opnieuw.
   Wijzigen gaat via `Opdracht`: link leggen (`object.linger`, blijft na
-  sluiten) of weghalen, `target.object` zetten/wissen, volume, mute. Geen
-  beleid.
+  sluiten) of weghalen, `target.object` zetten/wissen, volume, mute, en
+  `clock.force-quantum` in de `settings`-metadata (`ZetQuantum`, keuzelijst
+  in de kopbalk; live, weg na een herstart van PipeWire). Geen beleid.
 - `src-tauri/src/meter.rs` — per audio-node een passieve capture-stream
   (`target.object`, bij sinks `stream.capture.sink`) die pieken per kanaal
   verzamelt. Event `pieken`, 25×/s, kanalen in `port.id`-volgorde.

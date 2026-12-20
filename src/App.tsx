@@ -4,6 +4,7 @@ import {
   isBus,
   LEEG,
   MIDI_AAN,
+  zetQuantum,
   STIL,
   volgGraaf,
   volgTransport,
@@ -12,6 +13,9 @@ import {
   type TransportStand,
 } from "./api";
 import { Transport } from "./Transport";
+
+/** Wat je in de kopbalk als quantum kunt vastzetten. */
+const QUANTA = [32, 64, 128, 256, 512, 1024, 2048];
 import { herhaal, maakOngedaan, useGeschiedenis } from "./geschiedenis";
 import { haalKabelsWeg, terugNaarAutoStap } from "./handelingen";
 import { deelIn } from "./indeling";
@@ -212,7 +216,25 @@ export default function App() {
         </span>
         {graaf.rate && (
           <span className="klok">
-            {(graaf.rate / 1000).toFixed(1)} kHz · quantum {graaf.quantum ?? "?"}
+            {(graaf.rate / 1000).toFixed(1)} kHz · quantum{" "}
+            <select
+              className="quantum"
+              aria-label="Quantum"
+              title={
+                graaf.quantum
+                  ? `${((graaf.quantum / graaf.rate) * 1000).toFixed(1)} ms per buffer. Live only: gone after a PipeWire restart.`
+                  : undefined
+              }
+              value={graaf.force_quantum ?? ""}
+              onChange={(e) => zetQuantum(e.target.value === "" ? null : Number(e.target.value))}
+            >
+              <option value="">{graaf.force_quantum ? "Auto" : `Auto (${graaf.quantum ?? "?"})`}</option>
+              {QUANTA.map((q) => (
+                <option key={q} value={q}>
+                  {q}
+                </option>
+              ))}
+            </select>
           </span>
         )}
         <nav className="weergaven" aria-label="View">

@@ -79,6 +79,13 @@ fn zet_mute(g: State<Graaf>, knoop: u32, mute: bool) {
     g.doe(Opdracht::ZetMute { knoop, mute });
 }
 
+/// De buffergrootte van de graph vastzetten, of met `null` vrijgeven.
+#[tauri::command]
+fn zet_quantum(g: State<Graaf>, quantum: Option<u32>) {
+    let quantum = quantum.filter(|q| (16..=8192).contains(q) && q.is_power_of_two());
+    g.doe(Opdracht::ZetQuantum(quantum));
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Een tweede start (uit het menu, terwijl hij al in de tray staat)
@@ -134,6 +141,7 @@ pub fn run() {
             zet_doel,
             zet_volume,
             zet_mute,
+            zet_quantum,
             zet_transport,
             zet_bus,
             start_opname,

@@ -150,6 +150,32 @@ button:disabled {
   font-size: 11px;
 }
 
+.klok select.quantum {
+  font: inherit;
+  padding: 1px 18px 1px 6px;
+}
+
+/* WebKitGTK tekent een native select met het (lichte) GTK-thema en onze
+   lichte tekst erop: daarom zonder native uiterlijk, met een eigen pijltje. */
+.klok select.quantum,
+.groep select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--strip);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23d9dde3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  color: var(--tekst);
+  border: 1px solid var(--strip-rand);
+  border-radius: 4px;
+  color-scheme: dark;
+}
+.klok select.quantum option,
+.groep select option {
+  background: var(--strip);
+  color: var(--tekst);
+}
+
 .keuze {
   display: flex;
   border: 1px solid var(--strip-rand);
@@ -1295,11 +1321,7 @@ button:disabled {
 .groep select {
   font: inherit;
   font-size: 11px;
-  padding: 3px 6px;
-  background: var(--strip);
-  color: var(--tekst);
-  border: 1px solid var(--strip-rand);
-  border-radius: 4px;
+  padding: 3px 20px 3px 6px;
 }
 
 .bpm {
