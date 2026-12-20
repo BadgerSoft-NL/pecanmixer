@@ -118,13 +118,20 @@ export function volgPieken(graaf: () => Graaf): () => void {
     t += 0.04;
     const g = graaf();
     binnen.clear();
+    const speelt = new Set(g.knopen.filter((k) => k.stand === "running").map((k) => k.id));
     for (const k of g.knopen) {
-      if (k.stand !== "running") continue;
-      const n = g.poorten.filter((p) => p.knoop === k.id && p.soort === "audio" && !p.monitor).length;
+      if (!speelt.has(k.id)) continue;
+      const poorten = g.poorten.filter((p) => p.knoop === k.id && p.soort === "audio" && !p.monitor);
+      // De eerste twee kanalen, plus elke ingang waar iets binnenkomt dat speelt
+      // (zodat ook Rec 3/4 en verder uitslaan).
+      const gevoed = (p: (typeof poorten)[number]) =>
+        p.ingang && g.kabels.some((c) => c.in_poort === p.id && speelt.has(c.uit_knoop));
       const basis = 0.25 + 0.2 * Math.sin(t * 1.3 + k.id) ** 2;
       binnen.set(
         k.id,
-        Array.from({ length: n }, (_, i) => (i < 2 ? basis * (0.6 + 0.4 * Math.random()) * (k.volume?.[i] ?? 1) : 0)),
+        poorten.map((p, i) =>
+          i < 2 || gevoed(p) ? basis * (0.6 + 0.4 * Math.random()) * (k.volume?.[i] ?? 1) : 0,
+        ),
       );
     }
   }, 40);

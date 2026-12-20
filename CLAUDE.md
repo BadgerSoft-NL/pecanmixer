@@ -26,8 +26,9 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   gebonden omdat `application.name`, `media.name` en de Props (volume, mute)
   alleen daar staan. Valt de server weg, dan verbindt hij na 2 s opnieuw.
   Wijzigen gaat via `Opdracht`: link leggen (`object.linger`, blijft na
-  sluiten) of weghalen, `target.object` zetten/wissen, volume, mute. Geen
-  beleid.
+  sluiten) of weghalen, `target.object` zetten/wissen, volume, mute, en
+  `clock.force-quantum` in de `settings`-metadata (`ZetQuantum`, keuzelijst
+  in de kopbalk; live, weg na een herstart van PipeWire). Geen beleid.
 - `src-tauri/src/meter.rs` — per audio-node een passieve capture-stream
   (`target.object`, bij sinks `stream.capture.sink`) die pieken per kanaal
   verzamelt. Event `pieken`, 25×/s, kanalen in `port.id`-volgorde.
@@ -50,6 +51,11 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   binnen `~/Recordings`, anders die map zelf). Externe
   klok: pulsen tellen (24 ppq) met interpolatie, tempo per tel, nieuw
   tempo-event bij > 0,5 % verschil; lock als de pulsen < 20 % afwijken.
+- `src-tauri/src/profiel.rs` — xruns uit `module-profiler` (de ERR van
+  `pw-top`): die module wordt in de eigen context geladen, de profiler-global
+  raw gebonden. Per node een oplopende teller (`Knoop.xruns`); de graph wordt
+  alleen vuil als er een bijkomt. `src/Xruns.tsx` toont het verschil sinds de
+  start (of de klik) in de kopbalk.
 - `src/bussen.ts` — de indeling van de Rec bus: een rij bussen van 1 of 2
   kanalen (`bussen: [2, 1, 1]`), met per bus fader en mute. Configuratie, in
   `localStorage`; naar Rust gaan alleen het aantal kanalen en de gains. × op
@@ -99,6 +105,22 @@ Concept en ontwerp staan in Nokta (`CachyPatch.nokta`, notities **Concept** en
   doel wissen zou de stream meteen terugsturen).
   Back to auto: handmatige links weg, doelen wissen, losstaande streams zelf
   op de standaard zetten.
+  Alle audio komt in de mixer: wat geen `Stream/` of `Audio/` is (JACK-clients
+  via pipewire-jack, `client.api = jack`, `Knoop.jack`; nodes zonder
+  `media.class`) is een app. Meer dan twee poorten = stereoparen, waarvan
+  het eerste altijd en de rest alleen met een link (JUCE opent er 18). Een
+  JACK-client heeft geen volume; daarom zet `src-tauri/src/lus.rs` er een
+  doorgeefluik achter (`module-loopback` in de eigen context, alleen in de
+  app: `Graaf::met_lussen`). Zijn eerste twee uitgangen gaan naar een
+  verborgen ingang (`pecanmixer-meter-lus-<pid>-<id>`), de oude links gaan
+  weg, en de stream `pecanmixer-lus-…` (`pecanmixer.lus.bron`,
+  `Knoop.lus_bron`) is de strip met fader. Bij Quit
+  (`Opdracht::LussenWeg`) gaat de bron eerst weer direct (linger) naar
+  waar de lus heen ging; alleen na een crash is hij stil tot de volgende
+  start. Zonder lus: "no volume", routes met
+  handmatige links. Links van een
+  JACK-client tellen als "auto": hij verbindt zichzelf, Back to auto blijft
+  eraf.
 - `src/geschiedenis.ts`, `src/handelingen.ts` — undo/redo. Elke stap werkt op
   poortparen en de graph van dat moment; stappen zetten een vaste stand
   (niet "keer om"), en undo/redo lopen in een rij met 250 ms ertussen.
@@ -150,6 +172,7 @@ cargo run --example graaf            # vanuit src-tauri/: de graph als JSON, sch
 cargo run --example proef -- <stream> <sink>   # probeert alle opdrachten op een stream
 cargo run --example meters           # drie seconden pieken per node
 cargo run --example midi             # drie seconden MIDI-activiteit per poort
+cargo run --example xruns            # vijf seconden xruns per node
 cargo run --example opname [extern]  # proefopname van cp-test-sinus en midi_out_0
 ```
 

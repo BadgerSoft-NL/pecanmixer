@@ -99,13 +99,17 @@ fn wissel_venster(app: &AppHandle) {
 }
 
 /// Stoppen. Loopt er een opname, dan eerst die netjes afsluiten: anders
-/// missen de WAV's hun lengte in de kop.
+/// missen de WAV's hun lengte in de kop. En de doorgeefluiken opruimen.
 pub fn stop(app: &AppHandle, neemt_op: bool) {
-    if neemt_op {
-        if let Some(g) = app.try_state::<Graaf>() {
+    if let Some(g) = app.try_state::<Graaf>() {
+        if neemt_op {
             g.doe(Opdracht::Stop);
             std::thread::sleep(Duration::from_millis(600));
         }
+        // Bronnen achter een doorgeefluik weer direct verbinden, anders
+        // vallen ze stil zodra wij weg zijn.
+        g.doe(Opdracht::LussenWeg);
+        std::thread::sleep(Duration::from_millis(300));
     }
     app.exit(0);
 }

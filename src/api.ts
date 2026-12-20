@@ -23,7 +23,14 @@ export interface Knoop {
   doel: string | null;
   /** Volume per kanaal, lineair (1 = 0 dB). */
   volume: number[] | null;
+  /** Een JACK-client (pipewire-jack): geen media.class, geen volume. */
+  jack?: boolean;
+  /** Deze stream is het doorgeefluik met volume van die bron (node.name). */
+  lus_bron?: string | null;
   mute: boolean | null;
+  /** Xruns volgens de profiler (de ERR van pw-top), oplopend sinds de node
+   *  draait. Ontbreekt of null: nog niets gemeld. */
+  xruns?: number | null;
 }
 
 export interface Poort {
@@ -54,6 +61,8 @@ export interface Graaf {
   verbonden: boolean;
   rate: number | null;
   quantum: number | null;
+  /** `clock.force-quantum`; null = PipeWire kiest zelf. */
+  force_quantum: number | null;
   standaard_sink: string | null;
   standaard_bron: string | null;
   wireplumber: number[];
@@ -66,6 +75,7 @@ export const LEEG: Graaf = {
   verbonden: false,
   rate: null,
   quantum: null,
+  force_quantum: null,
   standaard_sink: null,
   standaard_bron: null,
   wireplumber: [],
@@ -307,6 +317,15 @@ export function zetVolume(knoop: number, volume: number[]) {
   });
 }
 
+/** De buffergrootte van de hele graph vastzetten, of met null vrijgeven. */
+export function zetQuantum(quantum: number | null) {
+  if (inTauri) invoke("zet_quantum", { quantum });
+  else nepWijzig((g) => {
+    g.force_quantum = quantum;
+    g.quantum = quantum ?? 256;
+  });
+}
+
 export function zetMute(knoop: number, mute: boolean) {
   if (inTauri) invoke("zet_mute", { knoop, mute });
   else nepWijzig((g) => {
@@ -528,6 +547,7 @@ function nepGraaf(): Graaf {
     verbonden: true,
     rate: 48000,
     quantum: 256,
+    force_quantum: null,
     standaard_sink: ff,
     standaard_bron: ffIn.naam,
     wireplumber: [WP],

@@ -1,8 +1,10 @@
 pub mod autostart;
 pub mod graaf;
+pub mod lus;
 pub mod meter;
 pub mod midimeter;
 pub mod opname;
+pub mod profiel;
 pub mod tray;
 
 use tauri::{Emitter, Manager, State, WindowEvent};
@@ -79,6 +81,13 @@ fn zet_mute(g: State<Graaf>, knoop: u32, mute: bool) {
     g.doe(Opdracht::ZetMute { knoop, mute });
 }
 
+/// De buffergrootte van de graph vastzetten, of met `null` vrijgeven.
+#[tauri::command]
+fn zet_quantum(g: State<Graaf>, quantum: Option<u32>) {
+    let quantum = quantum.filter(|q| (16..=8192).contains(q) && q.is_power_of_two());
+    g.doe(Opdracht::ZetQuantum(quantum));
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Een tweede start (uit het menu, terwijl hij al in de tray staat)
@@ -102,7 +111,7 @@ pub fn run() {
                 tray::toon_venster(app.handle());
             }
             let handle = app.handle().clone();
-            app.manage(Graaf::start(Box::new(move |m| match m {
+            app.manage(Graaf::met_lussen(Box::new(move |m| match m {
                 Melding::Graaf(g) => {
                     let (verbonden, rate) = (g.verbonden, g.rate);
                     tray::werk_bij(&handle, |s| {
@@ -134,6 +143,7 @@ pub fn run() {
             zet_doel,
             zet_volume,
             zet_mute,
+            zet_quantum,
             zet_transport,
             zet_bus,
             start_opname,
