@@ -83,6 +83,7 @@ export function Patchbay({
   const vlak = useRef<HTMLDivElement>(null);
   const tekenvlak = useRef<HTMLDivElement>(null);
   const [vlakBreedte, setBreedte] = useState(1200);
+  const [vlakHoogte, setHoogte] = useState(800);
   const [boven, setBoven] = useState<number | null>(null);
   const [gekozen, setGekozen] = useState<Set<number>>(new Set());
   const [trek, setTrek] = useState<Trek | null>(null);
@@ -152,9 +153,13 @@ export function Patchbay({
   useLayoutEffect(() => {
     const el = vlak.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBreedte(el.clientWidth));
+    const meet = () => {
+      setBreedte(el.clientWidth);
+      setHoogte(el.clientHeight);
+    };
+    const ro = new ResizeObserver(meet);
     ro.observe(el);
-    setBreedte(el.clientWidth);
+    meet();
     return () => ro.disconnect();
   }, []);
 
@@ -212,8 +217,9 @@ export function Patchbay({
 
   const inhoudH = Math.max(0, ...modules.map((m) => plek(m).y + hoogte(m) + 40));
   const inhoudB = Math.max(0, ...modules.map((m) => plek(m).x + breedte(m) + MARGE));
-  const onderkant = Math.max(400 / zoom, inhoudH);
-  const rechterkant = Math.max(vlakBreedte / zoom, inhoudB);
+  // Altijd een half venster extra rechts en onder, zodat er te schuiven valt.
+  const onderkant = Math.max(400 / zoom, inhoudH) + vlakHoogte / zoom / 2;
+  const rechterkant = Math.max(vlakBreedte / zoom, inhoudB) + vlakBreedte / zoom / 2;
   const passend = () => {
     const el = vlak.current;
     if (!el || !inhoudB || !inhoudH) return;
