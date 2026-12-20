@@ -23,7 +23,12 @@ export interface Knoop {
   doel: string | null;
   /** Volume per kanaal, lineair (1 = 0 dB). */
   volume: number[] | null;
+  /** Een JACK-client (pipewire-jack): geen media.class, geen volume. */
+  jack?: boolean;
   mute: boolean | null;
+  /** Xruns volgens de profiler (de ERR van pw-top), oplopend sinds de node
+   *  draait. Ontbreekt of null: nog niets gemeld. */
+  xruns?: number | null;
 }
 
 export interface Poort {

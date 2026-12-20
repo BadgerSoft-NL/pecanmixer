@@ -34,6 +34,7 @@ use serde::Serialize;
 
 use crate::meter::{self, Meter};
 use crate::midimeter::{Activiteit, MidiMeter};
+use crate::profiel::{Profiler, Xruns};
 use crate::opname::{self, Actief, Bericht, Bus, Klok, KlokStand, MidiBestand, Opnemer, Spoor};
 
 /// Wat PipeWire in `format.dsp` zet voor MIDI: oude bytes of UMP.
@@ -80,6 +81,9 @@ pub struct Knoop {
     pub klasse: Option<String>,
     /// `device.id`: de node hoort bij een apparaat (een geluidskaart, HDMI).
     pub apparaat: Option<u32>,
+    /// `client.api` is `jack`: een JACK-client via pipewire-jack. Zonder
+    /// `media.class` en zonder volume; voor de mixer een app.
+    pub jack: bool,
     /// `application.name` van een stream: "Firefox".
     pub app: Option<String>,
     /// `media.name` van een stream: de titel van wat er speelt.
@@ -92,6 +96,9 @@ pub struct Knoop {
     /// Volume per kanaal, lineair (1.0 = 0 dB), uit de Props van de node.
     pub volume: Option<Vec<f32>>,
     pub mute: Option<bool>,
+    /// Xruns van deze node volgens de profiler (de ERR van `pw-top`),
+    /// oplopend sinds de node draait. `None`: nog niets gemeld.
+    pub xruns: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -309,6 +316,8 @@ struct Staat {
     /// `target.object` per node-id, uit de `default`-metadata. Apart van de
     /// knopen, want de metadata kan eerder binnenkomen dan de node.
     doelen: BTreeMap<u32, String>,
+    /// Xruns per node-id, uit de profiler.
+    xruns: Xruns,
     /// Uit de `settings`-metadata.
     rate: Option<u32>,
     force_rate: Option<u32>,
@@ -345,6 +354,7 @@ impl Staat {
                 .values()
                 .map(|k| Knoop {
                     doel: self.doelen.get(&k.id).cloned(),
+                    xruns: self.xruns.get(&k.id).copied(),
                     ..k.clone()
                 })
                 .collect(),
@@ -373,12 +383,14 @@ impl Staat {
                         bijnaam: tekst(props, "node.nick"),
                         klasse: tekst(props, "media.class"),
                         apparaat: getal(props, "device.id"),
+                        jack: props.get("client.api") == Some("jack"),
                         app: None,
                         media: None,
                         stand: None,
                         doel: None,
                         volume: None,
                         mute: None,
+                        xruns: None,
                     },
                 );
             }
@@ -448,9 +460,19 @@ impl Staat {
             | self.kabels.remove(&id).is_some()
             | self.clients.remove(&id).is_some()
             | self.doelen.remove(&id).is_some();
+        self.xruns.remove(&id);
         self.eigen.remove(&id);
         self.eigen_poorten.retain(|(k, _), p| *p != id && *k != id);
         self.vuil |= was;
+    }
+
+    /// Nieuwe xrun-tellers. Alleen vuil als een van onze nodes erbij zit.
+    fn xruns(&mut self, nieuw: &Xruns) {
+        for (id, n) in nieuw {
+            if self.xruns.insert(*id, *n) != Some(*n) && self.knopen.contains_key(id) {
+                self.vuil = true;
+            }
+        }
     }
 
     fn node_info(&mut self, id: u32, info: &pw::node::NodeInfoRef) {
@@ -596,6 +618,7 @@ enum Binding {
     Knoop(pw::node::Node, pw::node::NodeListener),
     /// Met de naam: `default` of `settings`.
     Metadata(pw::metadata::Metadata, pw::metadata::MetadataListener, String),
+    Profiler(Profiler),
 }
 
 /// Eén verbinding met de server, tot die wegvalt. Geeft de ontvanger van de
@@ -608,6 +631,10 @@ fn sessie(
     let opzet = || -> Result<_, pw::Error> {
         let mainloop = pw::main_loop::MainLoopRc::new(None)?;
         let context = pw::context::ContextRc::new(&mainloop, None)?;
+        // Anders is de profiler niet te binden; zonder gaat de rest gewoon door.
+        if !crate::profiel::laad_module(&context) {
+            eprintln!("pecanmixer: module-profiler niet geladen, geen xruns");
+        }
         let core = context.connect_rc(None)?;
         let registry = core.get_registry_rc()?;
         Ok((mainloop, context, core, registry))
@@ -718,6 +745,14 @@ fn sessie(
                         bindingen
                             .borrow_mut()
                             .insert(id, Binding::Metadata(meta, listener, naam_ook));
+                    }
+                    ObjectType::Profiler => {
+                        let staat = Rc::clone(&staat);
+                        if let Some(p) =
+                            Profiler::bind(&registry, id, move |x| staat.borrow_mut().xruns(x))
+                        {
+                            bindingen.borrow_mut().insert(id, Binding::Profiler(p));
+                        }
                     }
                     _ => {}
                 }

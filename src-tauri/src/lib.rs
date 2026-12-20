@@ -3,6 +3,7 @@ pub mod graaf;
 pub mod meter;
 pub mod midimeter;
 pub mod opname;
+pub mod profiel;
 pub mod tray;
 
 use tauri::{Emitter, Manager, State, WindowEvent};

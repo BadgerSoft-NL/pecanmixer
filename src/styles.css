@@ -155,6 +155,45 @@ button:disabled {
   padding: 1px 18px 1px 6px;
 }
 
+/* De xrun-teller: zacht zolang er niets is, amber bij xruns, en even rood
+   als er net een bijkwam. */
+.xruns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--zachter);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.xruns:hover {
+  border-color: var(--strip-rand);
+}
+.xruns .lamp {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--zachter);
+}
+.xruns.ja {
+  color: var(--mute);
+}
+.xruns.ja .lamp {
+  background: var(--mute);
+}
+.xruns.vers {
+  color: var(--rood);
+}
+.xruns.vers .lamp {
+  background: var(--rood);
+  box-shadow: 0 0 6px var(--rood);
+}
+
 /* WebKitGTK tekent een native select met het (lichte) GTK-thema en onze
    lichte tekst erop: daarom zonder native uiterlijk, met een eigen pijltje. */
 .klok select.quantum,

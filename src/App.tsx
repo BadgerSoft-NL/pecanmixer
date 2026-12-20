@@ -13,6 +13,7 @@ import {
   type TransportStand,
 } from "./api";
 import { Transport } from "./Transport";
+import { Xruns } from "./Xruns";
 
 /** Wat je in de kopbalk als quantum kunt vastzetten. */
 const QUANTA = [32, 64, 128, 256, 512, 1024, 2048];
@@ -237,6 +238,7 @@ export default function App() {
             </select>
           </span>
         )}
+        {graaf.verbonden && <Xruns graaf={graaf} />}
         <nav className="weergaven" aria-label="View">
           {(["audio", "midi"] as const).map((t) => {
             // MIDI is er nog niet: de knoppen staan er, maar doen niets.
